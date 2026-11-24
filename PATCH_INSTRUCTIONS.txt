@@ -1,0 +1,19 @@
+Moje Známky 1.8 – export rozvrhu a vzhled
+
+Tento archiv je kompletní projekt Android Studio. Otevři složku MojeZnamky v Android Studiu.
+
+Proveď Sync Project with Gradle Files, poté sestav aplikaci přes Build > Build APK(s).
+
+Verze aplikace: versionName 1.8, versionCode 15.
+
+Změny zahrnují výběr rozvrhu do exportu (výchozí stálý rozvrh), PDF/JPG, A4/A3, barevný/černobílý výstup, tematické barvy předmětů, kompaktní vzhled tabulky bez horního banneru a zachovanou patičku.
+
+Před vydáním ověř na zařízení především výběr stálého rozvrhu a týdnů, rozpoznání barev u běžných předmětů, jedinečné barvy neznámých předmětů, PDF, JPG a tisk.
+
+APK nebylo v pracovním prostředí sestaveno.
+
+
+Dodatečná oprava predikce absence:
+- Po klepnutí do pole Počet hodin nebo Počet absencí se hlavní obrazovka automaticky posune tak, aby aktivní pole zůstalo nad klávesnicí.
+- Plus/minus, přímé zadávání, validace a ukládání hodnot zůstávají zachované.
+- Při instalaci přes sestavení s versionCode 14 se použije versionCode 15; zobrazovaná verze zůstává 1.8.

@@ -1,0 +1,2 @@
+# JavaScript bridge was removed. WebView communicates through evaluateJavascript,
+# so no @JavascriptInterface methods need to be retained by R8.

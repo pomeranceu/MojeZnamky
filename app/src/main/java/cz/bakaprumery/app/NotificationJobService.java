@@ -1,0 +1,994 @@
+package cz.bakaprumery.app;
+
+import android.annotation.SuppressLint;
+import android.app.job.JobInfo;
+import android.app.job.JobParameters;
+import android.app.job.JobScheduler;
+import android.app.job.JobService;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
+import android.net.Uri;
+import android.os.Build;
+import android.util.Base64;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import javax.crypto.Cipher;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
+/**
+ * Pravidelná kontrola nových známek a zpráv i v době, kdy MainActivity neběží.
+ * Používá systémový JobScheduler, takže není potřeba přidávat další Gradle knihovnu.
+ */
+public class NotificationJobService extends JobService {
+    private static final String TAG = "MojeZnamkyNotifications";
+
+    private static final String PREFS_NAME = "baka_preferences";
+    private static final String SERVER_KEY = "server_url";
+    private static final String TOKEN_KEY = "refresh_token";
+    private static final String USER_KEY = "username";
+    private static final String ENABLED_KEY = "notifications_enabled";
+    private static final String KEY_ALIAS = "BakaPrumeryKey";
+
+    // Hlavní běh je jednorázová úloha, kterou po každé kontrole znovu naplánujeme.
+    // Periodická úloha slouží jen jako záloha, kdyby jednorázová úloha nebyla obnovena.
+    private static final int PERIODIC_JOB_ID = 48150;
+    private static final int FOLLOW_UP_JOB_ID = 48151;
+    private static final long CHECK_INTERVAL_MS = 15L * 60L * 1000L;
+    private static final long WATCHDOG_INTERVAL_MS = 6L * 60L * 60L * 1000L;
+    private static final long WATCHDOG_FLEX_MS = 60L * 60L * 1000L;
+    private static final long RETRY_BACKOFF_MS = 5L * 60L * 1000L;
+
+    private static final String LAST_ATTEMPT_KEY = "notif_last_attempt_at";
+    private static final String LAST_SUCCESS_KEY = "notif_last_success_at";
+    private static final String LAST_BOARD_SUCCESS_KEY = "notif_last_board_success_at";
+    private static final String LAST_BOARD_COUNT_KEY = "notif_last_board_count";
+    private static final String LAST_ERROR_KEY = "notif_last_error";
+    private static final String LAST_TRIGGER_KEY = "notif_last_trigger";
+    private static final String LAST_DELIVERY_SUCCESS_KEY = "notif_last_delivery_success_at";
+    private static final String LAST_DELIVERY_FAILURE_KEY = "notif_last_delivery_failure";
+
+    private static final AtomicBoolean CHECK_IN_PROGRESS = new AtomicBoolean(false);
+
+    private static final int GRADE_NOTIFICATION_ID = 48160;
+    private static final int MESSAGE_NOTIFICATION_ID = 48161;
+    private static final String CHANNEL_GRADES = "baka_new_grades";
+    private static final String CHANNEL_MESSAGES = "baka_new_messages";
+
+    private static volatile String lastScheduleError = "";
+
+    public static String getLastScheduleError() {
+        return lastScheduleError;
+    }
+
+    private final AtomicBoolean stopRequested = new AtomicBoolean(false);
+    private volatile Thread runningThread;
+
+    /**
+     * Zajistí pravidelnou kontrolu po otevření aplikace. Nevyvolává opakovanou
+     * okamžitou kontrolu při každém návratu na obrazovku; respektuje čas posledního pokusu.
+     */
+    public static void ensureScheduled(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
+
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        if (!prefs.getBoolean(ENABLED_KEY, false)
+                || empty(prefs.getString(TOKEN_KEY, null))) {
+            cancel(context);
+            return;
+        }
+
+        JobScheduler scheduler = (JobScheduler) context.getSystemService(JOB_SCHEDULER_SERVICE);
+        if (scheduler == null) return;
+
+        if (!hasExpectedWatchdogJob(scheduler)) {
+            schedulePeriodic(context, scheduler);
+        }
+        if (!hasJob(scheduler, FOLLOW_UP_JOB_ID) && !CHECK_IN_PROGRESS.get()) {
+            long lastAttempt = prefs.getLong(LAST_ATTEMPT_KEY, 0L);
+            long delay = lastAttempt <= 0L
+                    ? 0L
+                    : Math.max(0L, CHECK_INTERVAL_MS - Math.max(0L, System.currentTimeMillis() - lastAttempt));
+            scheduleOneShot(context, scheduler, delay);
+        }
+    }
+
+    /** Zapne plánování a při runInitialCheck=true naplánuje kontrolu hned. */
+    public static boolean schedule(Context context, boolean runInitialCheck) {
+        lastScheduleError = "";
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            lastScheduleError = "Android nepodporuje JobScheduler.";
+            return false;
+        }
+
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        if (!prefs.getBoolean(ENABLED_KEY, false)) {
+            lastScheduleError = "Upozornění jsou v aplikaci vypnutá.";
+            return false;
+        }
+        if (empty(prefs.getString(TOKEN_KEY, null))) {
+            lastScheduleError = "V úložišti aplikace chybí přihlašovací token. Zkus se znovu přihlásit.";
+            Log.e(TAG, lastScheduleError);
+            return false;
+        }
+
+        JobScheduler scheduler = (JobScheduler) context.getSystemService(JOB_SCHEDULER_SERVICE);
+        if (scheduler == null) {
+            lastScheduleError = "Android neposkytl službu JobScheduler.";
+            Log.e(TAG, lastScheduleError);
+            return false;
+        }
+
+        String declarationError = validateServiceDeclaration(context);
+        if (declarationError != null) {
+            lastScheduleError = declarationError;
+            Log.e(TAG, declarationError);
+            return false;
+        }
+
+        if (!hasExpectedWatchdogJob(scheduler)) {
+            schedulePeriodic(context, scheduler);
+        }
+
+        if (runInitialCheck) {
+            // Nezastavuj kontrolu, která už právě běží; její dokončení naplánuje další běh.
+            if (CHECK_IN_PROGRESS.get()) return true;
+            // Při zapnutí nebo ručním vyžádání nahradíme čekající úlohu okamžitým během.
+            scheduler.cancel(FOLLOW_UP_JOB_ID);
+            return scheduleOneShot(context, scheduler, 0L);
+        }
+
+        if (!hasJob(scheduler, FOLLOW_UP_JOB_ID) && !CHECK_IN_PROGRESS.get()) {
+            long lastAttempt = prefs.getLong(LAST_ATTEMPT_KEY, 0L);
+            long delay = lastAttempt <= 0L
+                    ? 0L
+                    : Math.max(0L, CHECK_INTERVAL_MS - Math.max(0L, System.currentTimeMillis() - lastAttempt));
+            return scheduleOneShot(context, scheduler, delay);
+        }
+        return true;
+    }
+
+    /** Ověří, že manifest obsahuje aktivní JobService se systémovým bind oprávněním. */
+    private static String validateServiceDeclaration(Context context) {
+        ComponentName component = new ComponentName(context, NotificationJobService.class);
+        try {
+            ServiceInfo info = context.getPackageManager().getServiceInfo(component, 0);
+            if (info == null) {
+                return "Android v manifestu nenalezl NotificationJobService.";
+            }
+            if (!info.enabled) {
+                return "NotificationJobService je v AndroidManifest.xml vypnutá.";
+            }
+            if (!"android.permission.BIND_JOB_SERVICE".equals(info.permission)) {
+                return "U NotificationJobService chybí android.permission.BIND_JOB_SERVICE v AndroidManifest.xml.";
+            }
+            return null;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "NotificationJobService není deklarovaná uvnitř <application> v AndroidManifest.xml.";
+        } catch (Exception e) {
+            Log.e(TAG, "Kontrola deklarace JobService selhala.", e);
+            return "Deklaraci NotificationJobService se nepodařilo ověřit: " + e.getClass().getSimpleName();
+        }
+    }
+
+    public static void cancel(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            JobScheduler scheduler = (JobScheduler) context.getSystemService(JOB_SCHEDULER_SERVICE);
+            if (scheduler != null) {
+                scheduler.cancel(PERIODIC_JOB_ID);
+                scheduler.cancel(FOLLOW_UP_JOB_ID);
+            }
+        }
+        NotificationManager manager =
+                (NotificationManager) context.getSystemService(NOTIFICATION_SERVICE);
+        if (manager != null) {
+            manager.cancel(GRADE_NOTIFICATION_ID);
+            manager.cancel(MESSAGE_NOTIFICATION_ID);
+        }
+    }
+
+    private static boolean hasExpectedWatchdogJob(JobScheduler scheduler) {
+        try {
+            List<JobInfo> jobs = scheduler.getAllPendingJobs();
+            if (jobs == null) return false;
+            for (JobInfo job : jobs) {
+                if (job.getId() == PERIODIC_JOB_ID && job.isPeriodic()
+                        && job.getIntervalMillis() == WATCHDOG_INTERVAL_MS
+                        && job.getFlexMillis() == WATCHDOG_FLEX_MS) return true;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Nepodařilo se ověřit záložní kontrolu.", e);
+        }
+        return false;
+    }
+
+    private static boolean hasJob(JobScheduler scheduler, int jobId) {
+        try {
+            List<JobInfo> jobs = scheduler.getAllPendingJobs();
+            if (jobs == null) return false;
+            for (JobInfo job : jobs) {
+                if (job.getId() == jobId) return true;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Nepodařilo se zjistit naplánované úlohy.", e);
+        }
+        return false;
+    }
+
+    private static boolean schedulePeriodic(Context context, JobScheduler scheduler) {
+        ComponentName component = new ComponentName(context, NotificationJobService.class);
+        try {
+            JobInfo watchdog = new JobInfo.Builder(PERIODIC_JOB_ID, component)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPeriodic(WATCHDOG_INTERVAL_MS, WATCHDOG_FLEX_MS)
+                    .setPersisted(true)
+                    .build();
+            int result = scheduler.schedule(watchdog);
+            if (result == JobScheduler.RESULT_SUCCESS) return true;
+            lastScheduleError = "Nepodařilo se naplánovat záložní kontrolu.";
+            Log.e(TAG, lastScheduleError);
+            return false;
+        } catch (Exception e) {
+            lastScheduleError = "Plánování záložní kontroly selhalo: " + e.getClass().getSimpleName();
+            Log.e(TAG, lastScheduleError, e);
+            return false;
+        }
+    }
+
+    private static boolean scheduleOneShot(Context context, JobScheduler scheduler, long delayMs) {
+        ComponentName component = new ComponentName(context, NotificationJobService.class);
+        try {
+            JobInfo.Builder builder = new JobInfo.Builder(FOLLOW_UP_JOB_ID, component)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPersisted(true)
+                    .setBackoffCriteria(RETRY_BACKOFF_MS, JobInfo.BACKOFF_POLICY_LINEAR)
+                    .setOverrideDeadline(Math.max(0L, delayMs) + 10L * 60L * 1000L);
+            if (delayMs > 0L) builder.setMinimumLatency(delayMs);
+            int result = scheduler.schedule(builder.build());
+            if (result == JobScheduler.RESULT_SUCCESS) return true;
+            lastScheduleError = "Android odmítl naplánovat další kontrolu.";
+            Log.e(TAG, lastScheduleError);
+            return false;
+        } catch (Exception e) {
+            lastScheduleError = "Plánování další kontroly selhalo: " + e.getClass().getSimpleName();
+            Log.e(TAG, lastScheduleError, e);
+            return false;
+        }
+    }
+
+    /** Stav kontrol bez ukládání obsahu zpráv, známek nebo přihlašovacích údajů. */
+    public static String getDiagnostics(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        long attempt = prefs.getLong(LAST_ATTEMPT_KEY, 0L);
+        long success = prefs.getLong(LAST_SUCCESS_KEY, 0L);
+        long boardSuccess = prefs.getLong(LAST_BOARD_SUCCESS_KEY, 0L);
+        int boardCount = prefs.getInt(LAST_BOARD_COUNT_KEY, -1);
+        String error = prefs.getString(LAST_ERROR_KEY, "");
+        String trigger = prefs.getString(LAST_TRIGGER_KEY, "");
+
+        StringBuilder result = new StringBuilder();
+        result.append("Poslední pokus: ").append(formatTime(attempt));
+        if (!empty(trigger)) result.append(" (").append(trigger).append(')');
+        result.append("\nPoslední úplná kontrola: ").append(formatTime(success));
+        result.append("\nNástěnka: ").append(formatTime(boardSuccess));
+        if (boardCount >= 0) result.append(" · ").append(boardCount).append(" položek");
+        if (!empty(error)) result.append("\nPoslední chyba: ").append(error);
+        else if (attempt == 0L) result.append("\nZatím neproběhla žádná kontrola.");
+        result.append("\nDostupnost oznámení: ")
+                .append(notificationUnavailableReason(context, prefs) == null
+                        ? "povolena" : notificationUnavailableReason(context, prefs));
+        result.append("\nPoslední úspěšné předání oznámení: ")
+                .append(formatTime(prefs.getLong(LAST_DELIVERY_SUCCESS_KEY, 0L)));
+        String deliveryFailure = prefs.getString(LAST_DELIVERY_FAILURE_KEY, "");
+        if (!empty(deliveryFailure)) result.append("\nPoslední chyba oznámení: ").append(deliveryFailure);
+        result.append("\nPlánovaná kontrola: ").append(pendingJobState(context, FOLLOW_UP_JOB_ID));
+        result.append("\nZáložní kontrola: ").append(pendingJobState(context, PERIODIC_JOB_ID));
+        return result.toString();
+    }
+
+    @SuppressLint("NewApi")
+    private static String pendingJobState(Context context, int jobId) {
+        JobScheduler scheduler = (JobScheduler) context.getSystemService(JOB_SCHEDULER_SERVICE);
+        if (scheduler == null) return "JobScheduler není dostupný";
+        try {
+            JobInfo job = scheduler.getPendingJob(jobId);
+            if (job == null) return "není naplánována";
+            if (Build.VERSION.SDK_INT >= 36) {
+                int[] reasons = scheduler.getPendingJobReasons(jobId);
+                if (reasons == null || reasons.length == 0) return "naplánována; důvod čekání není znám";
+                ArrayList<String> labels = new ArrayList<>();
+                for (int reason : reasons) labels.add(pendingReasonLabel(reason));
+                return "čeká: " + android.text.TextUtils.join(", ", labels);
+            }
+            if (Build.VERSION.SDK_INT >= 34) {
+                return "čeká: " + pendingReasonLabel(scheduler.getPendingJobReason(jobId));
+            }
+            return "naplánována; Android neposkytuje diagnostiku důvodu čekání";
+        } catch (Exception e) {
+            return "stav nelze zjistit (" + e.getClass().getSimpleName() + ")";
+        }
+    }
+
+    private static String pendingReasonLabel(int reason) {
+        if (reason == JobScheduler.PENDING_JOB_REASON_APP) return "stav aplikace";
+        if (reason == JobScheduler.PENDING_JOB_REASON_APP_STANDBY) return "pohotovostní limit aplikace";
+        if (reason == JobScheduler.PENDING_JOB_REASON_BACKGROUND_RESTRICTION) return "omezení běhu na pozadí";
+        if (reason == JobScheduler.PENDING_JOB_REASON_CONSTRAINT_BATTERY_NOT_LOW) return "omezení baterie";
+        if (reason == JobScheduler.PENDING_JOB_REASON_CONSTRAINT_CHARGING) return "čeká na nabíjení";
+        if (reason == JobScheduler.PENDING_JOB_REASON_CONSTRAINT_CONNECTIVITY) return "čeká na připojení k síti";
+        if (reason == JobScheduler.PENDING_JOB_REASON_CONSTRAINT_CONTENT_TRIGGER) return "čeká na změnu obsahu";
+        if (reason == JobScheduler.PENDING_JOB_REASON_CONSTRAINT_DEVICE_IDLE) return "čeká na nečinnost zařízení";
+        if (reason == JobScheduler.PENDING_JOB_REASON_CONSTRAINT_MINIMUM_LATENCY) return "ještě nevypršel interval";
+        if (reason == JobScheduler.PENDING_JOB_REASON_CONSTRAINT_PREFETCH) return "odloženo kvůli přednačítání";
+        if (reason == JobScheduler.PENDING_JOB_REASON_CONSTRAINT_STORAGE_NOT_LOW) return "omezení úložiště";
+        if (reason == JobScheduler.PENDING_JOB_REASON_CONSTRAINT_DEADLINE) return "čeká na termín spuštění";
+        if (reason == JobScheduler.PENDING_JOB_REASON_DEVICE_STATE) return "stav zařízení";
+        if (reason == JobScheduler.PENDING_JOB_REASON_EXECUTING) return "právě probíhá";
+        if (reason == JobScheduler.PENDING_JOB_REASON_INVALID_JOB_ID) return "neplatné ID úlohy";
+        if (reason == JobScheduler.PENDING_JOB_REASON_JOB_SCHEDULER_OPTIMIZATION) return "optimalizace Androidu";
+        if (reason == JobScheduler.PENDING_JOB_REASON_QUOTA) return "limit naplánovaných úloh";
+        if (reason == JobScheduler.PENDING_JOB_REASON_USER) return "omezení uživatelem";
+        if (reason == JobScheduler.PENDING_JOB_REASON_UNDEFINED) return "neznámý důvod";
+        return "důvod " + reason;
+    }
+
+    private static String formatTime(long timestamp) {
+        if (timestamp <= 0L) return "nikdy";
+        return new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.forLanguageTag("cs-CZ"))
+                .format(new Date(timestamp));
+    }
+
+    private static String safeError(Exception error) {
+        if (error == null) return "neznámá chyba";
+        String message = error.getMessage();
+        if (message != null && message.matches("HTTP \\d{3}")) return message;
+        if (error instanceof java.net.SocketTimeoutException) return "časový limit připojení";
+        if (error instanceof java.net.UnknownHostException) return "server se nepodařilo najít";
+        if (error instanceof java.io.IOException) return "chyba síťového spojení";
+        return error.getClass().getSimpleName();
+    }
+
+    @Override
+    public boolean onStartJob(JobParameters params) {
+        if (!CHECK_IN_PROGRESS.compareAndSet(false, true)) {
+            // Druhý typ úlohy právě běží. Nesmíme resetovat jeho stop příznak;
+            // jinak by souběžné spuštění mohlo způsobit, že zastavovaný běh
+            // omylem zavolá jobFinished() nad již zrušenými parametry.
+            Log.i(TAG, "Kontrola už běží; duplicitní úlohu přeskočím.");
+            return false;
+        }
+        stopRequested.set(false);
+
+        Thread thread = new Thread(() -> {
+            boolean retry = false;
+            try {
+                runNotificationCheck(params.getJobId());
+            } catch (Exception e) {
+                retry = true;
+                Log.w(TAG, "Kontrola Bakalářů na pozadí selhala: " + safeError(e));
+            } finally {
+                CHECK_IN_PROGRESS.set(false);
+                if (!stopRequested.get()) {
+                    jobFinished(params, retry);
+                    SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                    if (prefs.getBoolean(ENABLED_KEY, false)
+                            && !empty(prefs.getString(TOKEN_KEY, null))) {
+                        JobScheduler scheduler = (JobScheduler) getSystemService(JOB_SCHEDULER_SERVICE);
+                        if (scheduler != null) {
+                            if (retry && params.getJobId() == PERIODIC_JOB_ID) {
+                                // Selhání záložní úlohy nesmí čekat dalších šest hodin.
+                                if (!hasJob(scheduler, FOLLOW_UP_JOB_ID)) {
+                                    scheduleOneShot(NotificationJobService.this, scheduler, RETRY_BACKOFF_MS);
+                                }
+                            } else if (!retry && params.getJobId() == FOLLOW_UP_JOB_ID) {
+                                // Aktuální jednorázová úloha už byla dokončena; vytvoř její další běh.
+                                scheduleOneShot(NotificationJobService.this, scheduler, CHECK_INTERVAL_MS);
+                            } else if (!retry && !hasJob(scheduler, FOLLOW_UP_JOB_ID)) {
+                                // Záložní úloha doplní jednorázovou kontrolu jen tehdy, když chybí.
+                                scheduleOneShot(NotificationJobService.this, scheduler, CHECK_INTERVAL_MS);
+                            }
+                        }
+                    }
+                }
+            }
+        }, "MojeZnamkyNotificationCheck");
+        runningThread = thread;
+        thread.start();
+        return true;
+    }
+
+    @Override
+    public boolean onStopJob(JobParameters params) {
+        stopRequested.set(true);
+        Thread thread = runningThread;
+        if (thread != null) thread.interrupt();
+        // Android může úlohu zopakovat, například po ukončení procesu nebo při změně podmínek.
+        return true;
+    }
+
+    private void runNotificationCheck(int jobId) throws Exception {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        if (!prefs.getBoolean(ENABLED_KEY, false)) return;
+
+        long attemptTime = System.currentTimeMillis();
+        String trigger = jobId == FOLLOW_UP_JOB_ID ? "plánovaná kontrola" : "záložní kontrola";
+        prefs.edit()
+                .putLong(LAST_ATTEMPT_KEY, attemptTime)
+                .putString(LAST_TRIGGER_KEY, trigger)
+                .remove(LAST_ERROR_KEY)
+                .apply();
+
+        String storedToken = prefs.getString(TOKEN_KEY, null);
+        if (empty(storedToken)) {
+            prefs.edit().putString(LAST_ERROR_KEY, "chybí přihlášení").apply();
+            throw new Exception("Přihlášení do Bakalářů chybí.");
+        }
+
+        String server = prefs.getString(SERVER_KEY, "https://znamky.panska.cz");
+        if (empty(server)) server = "https://znamky.panska.cz";
+        server = trimSlash(server.trim());
+        String account = accountKey(this, prefs);
+
+        String accessToken;
+        try {
+            accessToken = obtainAccessToken(prefs, server);
+        } catch (Exception e) {
+            prefs.edit().putString(LAST_ERROR_KEY, "Přihlášení: " + safeError(e)).apply();
+            throw e;
+        }
+
+        boolean canDeliverNotifications = notificationsAllowed();
+        String deliveryUnavailable = notificationUnavailableReason(this, prefs);
+        SharedPreferences.Editor deliveryState = prefs.edit();
+        if (deliveryUnavailable == null) {
+            deliveryState.remove(LAST_DELIVERY_FAILURE_KEY);
+        } else {
+            deliveryState.putString(LAST_DELIVERY_FAILURE_KEY, deliveryUnavailable);
+        }
+        deliveryState.apply();
+        boolean shouldRetry = false;
+        StringBuilder errors = new StringBuilder();
+        ArrayList<NoticeItem> freshMessages = new ArrayList<>();
+        ArrayList<NoticeItem> freshReceivedForCurrentRun = new ArrayList<>();
+        ArrayList<NoticeItem> freshBoardForCurrentRun = new ArrayList<>();
+
+        // Známky.
+        try {
+            JSONObject marksResponse = requestJson(
+                    "GET", server + "/api/3/marks", accessToken, null);
+            List<NoticeItem> current = collectGrades(marksResponse);
+            String seenKey = "notif_known_marks_" + account;
+            String baselineKey = "notif_baseline_marks_" + account;
+            List<NoticeItem> fresh = findFreshItems(prefs, seenKey, baselineKey, current);
+            if (canDeliverNotifications && !fresh.isEmpty()) {
+                if (postGradesNotification(fresh)) {
+                    if (!commitDeliveredItems(prefs, seenKey, fresh)) {
+                        shouldRetry = true;
+                        appendError(errors, "Známky", "historii oznámení se nepodařilo uložit");
+                    } else {
+                        prefs.edit().putLong(LAST_DELIVERY_SUCCESS_KEY, System.currentTimeMillis())
+                                .remove(LAST_DELIVERY_FAILURE_KEY).apply();
+                    }
+                } else {
+                    shouldRetry = true;
+                    appendError(errors, "Známky", "oznámení se nepodařilo předat Androidu");
+                    prefs.edit().putString(LAST_DELIVERY_FAILURE_KEY, "Známky").apply();
+                }
+            }
+        } catch (Exception e) {
+            shouldRetry = true;
+            appendError(errors, "Známky", safeError(e));
+            Log.w(TAG, "Kontrola nových známek selhala: " + safeError(e));
+        }
+
+        // Přijaté zprávy a nástěnka používají stejnou kategorii i ikonu oznámení.
+        try {
+            JSONObject received = requestJson(
+                    "POST", server + "/api/3/komens/messages/received", accessToken, "");
+            List<NoticeItem> current = collectMessages(received, "Přijatá zpráva");
+            String seenKey = "notif_known_received_" + account;
+            String baselineKey = "notif_baseline_received_" + account;
+            List<NoticeItem> fresh = findFreshItems(prefs, seenKey, baselineKey, current);
+            if (canDeliverNotifications && !fresh.isEmpty()) {
+                freshMessages.addAll(fresh);
+                freshReceivedForCurrentRun.addAll(fresh);
+            }
+        } catch (Exception e) {
+            shouldRetry = true;
+            appendError(errors, "Přijaté zprávy", safeError(e));
+            Log.w(TAG, "Kontrola přijatých zpráv selhala: " + safeError(e));
+        }
+
+        try {
+            JSONObject noticeboard = requestJson(
+                    "POST", server + "/api/3/komens/messages/noticeboard", accessToken, "");
+            List<NoticeItem> current = collectMessages(noticeboard, "Nástěnka");
+            String seenKey = "notif_known_noticeboard_" + account;
+            String baselineKey = "notif_baseline_noticeboard_" + account;
+            List<NoticeItem> fresh = findFreshItems(prefs, seenKey, baselineKey, current);
+            prefs.edit()
+                    .putLong(LAST_BOARD_SUCCESS_KEY, System.currentTimeMillis())
+                    .putInt(LAST_BOARD_COUNT_KEY, current.size())
+                    .apply();
+            if (canDeliverNotifications && !fresh.isEmpty()) {
+                freshMessages.addAll(fresh);
+                freshBoardForCurrentRun.addAll(fresh);
+            }
+        } catch (Exception e) {
+            shouldRetry = true;
+            appendError(errors, "Nástěnka", safeError(e));
+            Log.w(TAG, "Kontrola nástěnky selhala: " + safeError(e));
+        }
+
+        if (canDeliverNotifications && !freshMessages.isEmpty()) {
+            if (postMessagesNotification(freshMessages)) {
+                boolean receivedSaved = commitDeliveredItems(
+                        prefs, "notif_known_received_" + account, freshReceivedForCurrentRun);
+                boolean boardSaved = commitDeliveredItems(
+                        prefs, "notif_known_noticeboard_" + account, freshBoardForCurrentRun);
+                if (!receivedSaved || !boardSaved) {
+                    shouldRetry = true;
+                    appendError(errors, "Zprávy", "historii oznámení se nepodařilo uložit");
+                } else {
+                    prefs.edit().putLong(LAST_DELIVERY_SUCCESS_KEY, System.currentTimeMillis())
+                            .remove(LAST_DELIVERY_FAILURE_KEY).apply();
+                }
+            } else {
+                shouldRetry = true;
+                appendError(errors, "Zprávy", "oznámení se nepodařilo předat Androidu");
+                prefs.edit().putString(LAST_DELIVERY_FAILURE_KEY, "Zprávy a nástěnka").apply();
+            }
+        }
+
+        SharedPreferences.Editor diagnostic = prefs.edit();
+        if (shouldRetry) {
+            diagnostic.putString(LAST_ERROR_KEY, errors.toString());
+        } else {
+            diagnostic.putLong(LAST_SUCCESS_KEY, System.currentTimeMillis())
+                    .remove(LAST_ERROR_KEY);
+        }
+        diagnostic.apply();
+
+        if (shouldRetry) throw new Exception("Některá část kontroly nebyla úspěšná.");
+    }
+
+    private static void appendError(StringBuilder errors, String section, String detail) {
+        if (errors.length() > 0) errors.append("; ");
+        errors.append(section).append(": ").append(detail);
+    }
+
+    private String obtainAccessToken(SharedPreferences prefs, String server) throws Exception {
+        synchronized (MainActivity.AUTH_TOKEN_LOCK) {
+            String encrypted = prefs.getString(TOKEN_KEY, null);
+            String refreshToken = decryptToken(encrypted);
+            if (empty(refreshToken)) throw new Exception("Přihlášení do Bakalářů chybí.");
+
+            String body = "client_id=ANDR&grant_type=refresh_token&refresh_token="
+                    + encode(refreshToken);
+            JSONObject auth = requestJson("POST", server + "/api/login", null, body);
+            String access = auth.optString("access_token", "");
+            String newRefresh = auth.optString("refresh_token", refreshToken);
+            if (empty(access)) throw new Exception("Bakaláři nevrátili přístupový token.");
+
+            if (!empty(newRefresh) && !newRefresh.equals(refreshToken)) {
+                if (!prefs.edit().putString(TOKEN_KEY, encryptToken(newRefresh)).commit()) {
+                    throw new java.io.IOException("Nový obnovovací token se nepodařilo uložit.");
+                }
+            }
+            return access;
+        }
+    }
+
+    private String decryptToken(String stored) throws Exception {
+        if (empty(stored)) return null;
+        String[] parts = stored.split(":", 2);
+        if (parts.length != 2) throw new Exception("Neplatný uložený token.");
+        byte[] iv = Base64.decode(parts[0], Base64.NO_WRAP);
+        byte[] encrypted = Base64.decode(parts[1], Base64.NO_WRAP);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, getTokenKey(), new GCMParameterSpec(128, iv));
+        return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
+    }
+
+    private String encryptToken(String token) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, getTokenKey());
+        byte[] encrypted = cipher.doFinal(token.getBytes(StandardCharsets.UTF_8));
+        return Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP) + ":"
+                + Base64.encodeToString(encrypted, Base64.NO_WRAP);
+    }
+
+    private SecretKey getTokenKey() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        java.security.Key key = store.getKey(KEY_ALIAS, null);
+        if (!(key instanceof SecretKey)) throw new Exception("Klíč uloženého přihlášení není dostupný.");
+        return (SecretKey) key;
+    }
+
+    private JSONObject requestJson(String method, String address, String token, String body)
+            throws Exception {
+        URL url = new URL(address);
+        URL configuredServer = new URL(getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getString(SERVER_KEY, "https://znamky.panska.cz"));
+        int requestedPort = url.getPort() < 0 ? 443 : url.getPort();
+        int configuredPort = configuredServer.getPort() < 0 ? 443 : configuredServer.getPort();
+        if (!"https".equalsIgnoreCase(url.getProtocol())
+                || url.getHost() == null || url.getHost().isEmpty()
+                || url.getUserInfo() != null
+                || !"https".equalsIgnoreCase(configuredServer.getProtocol())
+                || !url.getHost().equalsIgnoreCase(configuredServer.getHost())
+                || requestedPort != configuredPort) {
+            throw new SecurityException("Povoleno je pouze HTTPS spojení se zvoleným školním serverem.");
+        }
+
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        if (!(connection instanceof javax.net.ssl.HttpsURLConnection)) {
+            connection.disconnect();
+            throw new SecurityException("Spojení není zabezpečené HTTPS.");
+        }
+        connection.setInstanceFollowRedirects(false);
+        connection.setRequestMethod(method);
+        connection.setConnectTimeout(12000);
+        connection.setReadTimeout(15000);
+        connection.setRequestProperty("Accept", "application/json");
+        if (token != null) connection.setRequestProperty("Authorization", "Bearer " + token);
+        if (body != null) {
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type",
+                    "application/x-www-form-urlencoded; charset=UTF-8");
+            try (OutputStream output = connection.getOutputStream()) {
+                output.write(body.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+
+        int code;
+        StringBuilder response = new StringBuilder();
+        try {
+            code = connection.getResponseCode();
+            InputStream stream = code >= 200 && code < 300
+                    ? connection.getInputStream() : connection.getErrorStream();
+            if (stream != null) {
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (response.length() + line.length() > 5_000_000) {
+                            throw new java.io.IOException("Odpověď serveru je příliš velká.");
+                        }
+                        response.append(line);
+                    }
+                }
+            }
+        } finally {
+            connection.disconnect();
+        }
+        if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
+        return new JSONObject(response.toString());
+    }
+
+    private List<NoticeItem> collectGrades(JSONObject response) throws Exception {
+        ArrayList<NoticeItem> items = new ArrayList<>();
+        JSONArray subjects = response.optJSONArray("Subjects");
+        if (subjects == null) throw new Exception("Odpověď neobsahuje Subjects.");
+        for (int i = 0; i < subjects.length(); i++) {
+            JSONObject subjectData = subjects.optJSONObject(i);
+            if (subjectData == null) continue;
+            JSONObject subject = subjectData.optJSONObject("Subject");
+            String subjectName = subject == null ? "Předmět" : subject.optString("Name", "Předmět");
+            JSONArray marks = subjectData.optJSONArray("Marks");
+            if (marks == null) continue;
+            for (int j = 0; j < marks.length(); j++) {
+                JSONObject mark = marks.optJSONObject(j);
+                if (mark == null) continue;
+                String markId = first(mark, "Id", "ID", "MarkId", "Guid");
+                String identity = !empty(markId)
+                        ? subjectName + "|id|" + markId
+                        : subjectName + "|" + first(mark, "MarkText", "Value")
+                            + "|" + first(mark, "MarkDate", "Date")
+                            + "|" + first(mark, "Caption")
+                            + "|" + first(mark, "Theme")
+                            + "|" + first(mark, "Weight");
+                String value = first(mark, "MarkText", "Value");
+                String caption = first(mark, "Caption");
+                String display = subjectName + (empty(value) ? "" : " – " + value)
+                        + (empty(caption) ? "" : " · " + caption);
+                items.add(new NoticeItem(sha256(identity), display));
+            }
+        }
+        return items;
+    }
+
+    private List<NoticeItem> collectMessages(JSONObject response, String source) throws Exception {
+        ArrayList<NoticeItem> items = new ArrayList<>();
+        JSONArray messages = response.optJSONArray("Messages");
+        if (messages == null) throw new Exception("Odpověď neobsahuje Messages.");
+        for (int i = 0; i < messages.length(); i++) {
+            JSONObject message = messages.optJSONObject(i);
+            if (message == null || message.optBoolean("Hidden", false)) continue;
+            String id = first(message, "Id", "ID", "MessageId", "MessageID");
+            JSONObject sender = message.optJSONObject("Sender");
+            String senderName = sender == null ? "" : sender.optString("Name", "");
+            String title = first(message, "Title");
+            String sent = first(message, "SentDate", "Date");
+            String body = first(message, "Text", "Body");
+            String identity = !empty(id)
+                    ? source + "|id|" + id
+                    : source + "|" + title + "|" + sent + "|" + senderName + "|" + body;
+            String display = source + ": " + (empty(title) ? "Nová zpráva" : title)
+                    + (empty(senderName) ? "" : " · " + senderName);
+            items.add(new NoticeItem(sha256(identity), display));
+        }
+        return items;
+    }
+
+    private List<NoticeItem> findFreshItems(SharedPreferences prefs, String seenKey,
+                                                String baselineKey, List<NoticeItem> current)
+            throws Exception {
+        if (!SecurePreferences.canRead(this, prefs, seenKey)) {
+            throw new Exception("Historie oznámení není čitelná; zachovávám uložená data.");
+        }
+        boolean initialized = prefs.getBoolean(baselineKey, false);
+        LinkedHashSet<String> known = readKnownKeys(prefs, seenKey);
+
+        if (!initialized) {
+            // První úspěšná kontrola pouze vytvoří výchozí stav; staré položky neoznamujeme.
+            if (!writeKnownKeys(prefs, seenKey, keysOf(current))) {
+                throw new Exception("Výchozí historii oznámení se nepodařilo uložit.");
+            }
+            if (!prefs.edit().putBoolean(baselineKey, true).commit()) {
+                throw new Exception("Stav výchozí historie oznámení se nepodařilo uložit.");
+            }
+            return new ArrayList<>();
+        }
+
+        ArrayList<NoticeItem> fresh = new ArrayList<>();
+        for (NoticeItem item : current) {
+            if (NotificationDedupePolicy.isNew(initialized, known, item.key)) fresh.add(item);
+        }
+        // Důležité: nové položky zatím nezapisujeme. Zůstanou čekat do úspěšného notify().
+        return fresh;
+    }
+
+    private boolean commitDeliveredItems(SharedPreferences prefs, String seenKey,
+                                        List<NoticeItem> delivered) {
+        if (delivered == null || delivered.isEmpty()) return true;
+        if (!SecurePreferences.canRead(this, prefs, seenKey)) return false;
+        try {
+            LinkedHashSet<String> known = readKnownKeys(prefs, seenKey);
+            LinkedHashSet<String> merged = NotificationDedupePolicy.mergeDelivered(
+                    known, keysOf(delivered), 2500);
+            return writeKnownKeys(prefs, seenKey, merged);
+        } catch (Exception e) {
+            Log.w(TAG, "Historii úspěšně předaných oznámení se nepodařilo aktualizovat.", e);
+            return false;
+        }
+    }
+
+    private LinkedHashSet<String> readKnownKeys(SharedPreferences prefs, String seenKey)
+            throws Exception {
+        String stored = SecurePreferences.getString(this, prefs, seenKey, "[]");
+        if (stored == null) throw new Exception("Historie oznámení je prázdná nebo nedostupná.");
+        JSONArray previous = new JSONArray(stored);
+        LinkedHashSet<String> known = new LinkedHashSet<>();
+        for (int i = 0; i < previous.length(); i++) {
+            String value = previous.optString(i, "");
+            if (!empty(value)) known.add(value);
+        }
+        return known;
+    }
+
+    private List<String> keysOf(List<NoticeItem> items) {
+        ArrayList<String> keys = new ArrayList<>();
+        if (items != null) for (NoticeItem item : items) if (item != null && !empty(item.key)) keys.add(item.key);
+        return keys;
+    }
+
+    private boolean writeKnownKeys(SharedPreferences prefs, String seenKey,
+                                   java.util.Collection<String> keys) {
+        JSONArray saved = new JSONArray();
+        for (String value : keys) saved.put(value);
+        return SecurePreferences.putString(this, prefs, seenKey, saved.toString());
+    }
+
+    private boolean postGradesNotification(List<NoticeItem> fresh) {
+        StringBuilder text = new StringBuilder();
+        int limit = Math.min(fresh.size(), 3);
+        for (int i = 0; i < limit; i++) {
+            if (i > 0) text.append(" • ");
+            text.append(fresh.get(i).display);
+        }
+        if (fresh.size() > limit) text.append(" • +").append(fresh.size() - limit).append(" dalších");
+        return postNotification(GRADE_NOTIFICATION_ID, CHANNEL_GRADES,
+                android.R.drawable.ic_menu_edit,
+                fresh.size() == 1 ? "Nová známka" : "Nové známky",
+                text.toString(), Notification.CATEGORY_STATUS);
+    }
+
+    private boolean postMessagesNotification(List<NoticeItem> fresh) {
+        StringBuilder text = new StringBuilder();
+        int limit = Math.min(fresh.size(), 2);
+        for (int i = 0; i < limit; i++) {
+            if (i > 0) text.append(" • ");
+            text.append(fresh.get(i).display);
+        }
+        if (fresh.size() > limit) text.append(" • +").append(fresh.size() - limit).append(" dalších");
+        return postNotification(MESSAGE_NOTIFICATION_ID, CHANNEL_MESSAGES,
+                android.R.drawable.ic_dialog_email,
+                fresh.size() == 1 ? "Nová zpráva" : "Nové zprávy",
+                text.toString(), Notification.CATEGORY_MESSAGE);
+    }
+
+    // Oprávnění POST_NOTIFICATIONS ověřujeme v notificationsAllowed() hned na začátku metody.
+    @SuppressLint("MissingPermission")
+    private boolean postNotification(int notificationId, String channelId, int icon,
+                                     String title, String text, String category) {
+        if (!notificationsAllowed()) {
+            Log.i(TAG, "Oznámení Androidu nejsou povolena; položky zůstávají neoznámené.");
+            return false;
+        }
+        NotificationManager manager =
+                (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (manager == null) return false;
+
+        // Obsah známek a zpráv se v oznámeních nikdy nezobrazuje,
+        // ani pokud má starší instalace uloženou volbu náhledu.
+        String privateText = CHANNEL_GRADES.equals(channelId)
+                ? "V aplikaci je nová známka. Otevři Moje Známky pro podrobnosti."
+                : "V aplikaci je nová zpráva nebo oznámení. Otevři Moje Známky pro podrobnosti.";
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            String channelName = CHANNEL_GRADES.equals(channelId) ? "Nové známky" : "Nové zprávy a nástěnka";
+            NotificationChannel channel = new NotificationChannel(
+                    channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setDescription(CHANNEL_GRADES.equals(channelId)
+                    ? "Upozornění na nově přidané známky v Bakalářích."
+                    : "Upozornění na nové přijaté zprávy a oznámení nástěnky.");
+            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            manager.createNotificationChannel(channel);
+        }
+
+        Intent openApp = new Intent(this, MainActivity.class);
+        openApp.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent pendingIntent = PendingIntent.getActivity(
+                this, notificationId, openApp, pendingFlags);
+
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, channelId)
+                : new Notification.Builder(this);
+        builder.setSmallIcon(icon)
+                .setContentTitle(title)
+                .setContentText(privateText)
+                .setStyle(new Notification.BigTextStyle().bigText(privateText))
+                .setContentIntent(pendingIntent)
+                .setAutoCancel(true)
+                .setCategory(category)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPriority(Notification.PRIORITY_DEFAULT)
+                .setWhen(System.currentTimeMillis());
+        Notification publicVersion = new Notification.Builder(this)
+                .setSmallIcon(icon)
+                .setContentTitle(title)
+                .setContentText("Otevři aplikaci pro podrobnosti.")
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .build();
+        builder.setPublicVersion(publicVersion);
+        try {
+            manager.notify(notificationId, builder.build());
+            return true;
+        } catch (SecurityException | IllegalArgumentException e) {
+            Log.w(TAG, "Android oznámení nepřijal; položka zůstává neoznámená.", e);
+            return false;
+        }
+    }
+
+    private boolean notificationsAllowed() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        return notificationUnavailableReason(this, prefs) == null;
+    }
+
+    /** Vrací konkrétní důvod, proč Android aktuálně nemůže zobrazit oznámení. */
+    private static String notificationUnavailableReason(Context context, SharedPreferences prefs) {
+        if (!prefs.getBoolean(ENABLED_KEY, false)) return "upozornění jsou vypnutá v aplikaci";
+        if (Build.VERSION.SDK_INT >= 33
+                && context.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                != PackageManager.PERMISSION_GRANTED) {
+            return "chybí oprávnění POST_NOTIFICATIONS";
+        }
+        if (Build.VERSION.SDK_INT >= 24) {
+            NotificationManager manager =
+                    (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null) return "Android neposkytl NotificationManager";
+            if (!manager.areNotificationsEnabled()) return "oznámení aplikace jsou vypnutá v Androidu";
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel grades = manager.getNotificationChannel(CHANNEL_GRADES);
+                NotificationChannel messages = manager.getNotificationChannel(CHANNEL_MESSAGES);
+                if (grades != null && grades.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                    return "kanál oznámení pro známky je vypnutý";
+                }
+                if (messages != null && messages.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                    return "kanál oznámení pro zprávy je vypnutý";
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String accountKey(Context context, SharedPreferences prefs) {
+        String server = prefs.getString(SERVER_KEY, "https://znamky.panska.cz");
+        String user = SecurePreferences.getString(context, prefs, USER_KEY, "");
+        return sha256Static((server == null ? "" : server) + "|" + (user == null ? "" : user)).substring(0, 20);
+    }
+
+    private static String sha256Static(String value) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+            StringBuilder out = new StringBuilder();
+            for (byte b : digest) out.append(String.format(Locale.ROOT, "%02x", b));
+            return out.toString();
+        } catch (Exception e) {
+            return Integer.toHexString(value.hashCode());
+        }
+    }
+
+    private String sha256(String value) { return sha256Static(value); }
+
+    private static String first(JSONObject object, String... keys) {
+        if (object == null) return "";
+        for (String key : keys) {
+            String value = object.optString(key, "").trim();
+            if (!empty(value) && !"null".equalsIgnoreCase(value)
+                    && !"undefined".equalsIgnoreCase(value)) return value;
+        }
+        return "";
+    }
+
+    private static String trimSlash(String value) {
+        while (value.endsWith("/")) value = value.substring(0, value.length() - 1);
+        return value;
+    }
+
+    private static String encode(String value) throws Exception {
+        return URLEncoder.encode(value, "UTF-8");
+    }
+
+    private static boolean empty(String value) { return value == null || value.trim().isEmpty(); }
+
+    private static final class NoticeItem {
+        final String key;
+        final String display;
+        NoticeItem(String key, String display) { this.key = key; this.display = display; }
+    }
+}

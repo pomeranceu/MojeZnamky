@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zásady ochrany osobních údajů – Moje Známky</title>
+<style>
+:root{color-scheme:light;--ink:#192b40;--muted:#5c6878;--paper:#f5f7fa;--card:#fff;--line:#dce3eb}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:900px;margin:36px auto;padding:0 18px 48px}.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px;margin:16px 0;box-shadow:0 8px 28px #182b4010}
+h1{line-height:1.15;font-size:clamp(28px,5vw,42px);margin:8px 0}h2{font-size:21px;margin:24px 0 8px}.muted{color:var(--muted)}.notice{border-left:4px solid #c58b28;padding:10px 14px;background:#fff7e8;border-radius:8px}
+a{color:#155cb5}li{margin:6px 0}
+</style>
+</head>
+<body><main>
+<section class="card">
+<p class="muted">NÁVRH – PŘED ZVEŘEJNĚNÍM DOPLŇTE OZNAČENÁ POLE</p>
+<h1>Zásady ochrany osobních údajů</h1>
+<p><strong>Moje Známky</strong> · poslední aktualizace: DOPLNIT DATUM</p>
+<p class="notice"><strong>Dokument zatím není připraven k publikaci.</strong> Nahraďte všechna pole „DOPLNIT“, ověřte popis skutečného chování aplikace a zveřejněte tuto stránku na veřejné HTTPS adrese.</p>
+<p>Správce / provozovatel aplikace: <strong>DOPLNIT JMÉNO NEBO NÁZEV PROVOZOVATELE</strong><br>
+Kontaktní e-mail pro soukromí: <a href="mailto:DOPLNIT_EMAIL">DOPLNIT_EMAIL</a></p>
+</section>
+<section class="card">
+<h2>1. Co aplikace dělá</h2>
+<p>Moje Známky je nezávislá aplikace pro zobrazení školních údajů z platformy Bakaláři. Aplikace nevytváří vlastní školní účet. Uživatel se přihlašuje existujícím účtem, který mu poskytla jeho škola, a vybírá školní server, ke kterému se chce připojit.</p>
+<p>Aplikace není oficiální aplikací společnosti Bakaláři ani žádné školy a není jimi sponzorována ani podporována.</p>
+</section>
+<section class="card">
+<h2>2. Jaké údaje aplikace zpracovává</h2>
+<ul>
+<li><strong>Přihlašovací údaje:</strong> uživatelské jméno a heslo při přihlášení; heslo se používá pro autentizaci a aplikace jej trvale neukládá. Obnovovací token se ukládá šifrovaně v úložišti chráněném Android Keystore.</li>
+<li><strong>Školní údaje:</strong> informace z profilu, známky, rozvrh, absence, přijaté zprávy a obsah nástěnky, které aplikace načítá z vybraného školního serveru.</li>
+<li><strong>Údaje vytvořené uživatelem:</strong> vlastní známky, nastavení predikce absence, nastavení exportu a případný text omluvenky.</li>
+<li><strong>Údaje o škole:</strong> název školy a adresa vybraného školního serveru.</li>
+</ul>
+<p>Rozsah dostupných školních údajů závisí na API a oprávněních konkrétního školního účtu.</p>
+</section>
+<section class="card">
+<h2>3. Kam se údaje odesílají</h2>
+<p>Přihlašovací údaje a požadavky aplikace jsou odesílány přímo na HTTPS server školy, který uživatel vybral. Aplikace nepoužívá vlastní centrální server pro ukládání studentských známek nebo zpráv. Při přihlášení se uživatelské jméno a heslo předávají zvolenému školnímu serveru. Při dalších požadavcích aplikace používá přístupový nebo obnovovací token.</p>
+<p>Pokud uživatel zapne upozornění, aplikace může na pozadí kontaktovat školní server a zjišťovat nové známky, přijaté zprávy a položky nástěnky. Android může tyto kontroly časově odložit.</p>
+<p>Pokud uživatel odešle omluvenku přes Komens, text a související údaje zadané uživatelem se odešlou na vybraný školní server.</p>
+<p>Při vyhledávání škol aplikace načítá veřejný katalog měst a škol ze služby Bakalářů na doméně <code>sluzby.bakalari.cz</code>. Při zobrazování svátků se dotazuje služby <code>svatkyapi.cz</code> s datem, pro které svátek zjišťuje.</p>
+</section>
+<section class="card">
+<h2>4. Ukládání a zabezpečení</h2>
+<p>Citlivé lokální položky aplikace ukládá v soukromém prostoru aplikace a šifruje pomocí AES-GCM; šifrovací klíč je spravován systémovým Android Keystore. Síťová komunikace se školním serverem je omezena na HTTPS. Zálohování dat aplikace je vypnuto.</p>
+<p>Žádné zabezpečení není absolutní. Uživatel by měl chránit zařízení, aktualizovat Android a nesdílet své školní přihlašovací údaje.</p>
+</section>
+<section class="card">
+<h2>5. Sdílení a export</h2>
+<p>Aplikace neobsahuje reklamní ani analytické SDK a podle aktuálního zdrojového projektu nemá vlastní analytický nebo reklamní server. Údaje se předávají vybranému školnímu serveru při přihlášení, synchronizaci a při uživatelem vyvolaném odeslání omluvenky.</p>
+<p>Export rozvrhu do PDF nebo JPG vzniká lokálně. Uživatel sám vybere místo uložení nebo cílovou aplikaci pro sdílení. Exportovaný soubor může obsahovat školní rozvrh a osobní údaje; po uložení mimo aplikaci za jeho další zabezpečení odpovídá uživatel.</p>
+</section>
+<section class="card">
+<h2>6. Doba uchování a odstranění</h2>
+<p>Lokální účetní údaje a cache zůstávají v zařízení po dobu používání připojeného školního účtu. Odhlášení nebo změna školy odstraní lokální účetní data aplikace a školní webovou relaci. Odinstalování aplikace odstraní její lokální data podle pravidel Androidu. Exportované soubory uložené mimo soukromé úložiště aplikace je třeba smazat samostatně.</p>
+<p>Odhlášení z BakaPrůměrů nemaže účet ani záznamy na školním serveru. Správu školního účtu a údajů vedených školou řeší uživatel přímo se svou školou.</p>
+</section>
+<section class="card">
+<h2>7. Údaje dětí a kontakt</h2>
+<p>Určení věkové skupiny aplikace a odpovídající právní a rodičovské požadavky je nutné nastavit podle skutečného zamýšleného publika aplikace. Před zveřejněním doplňte přesné informace o provozovateli a kontaktní e-mail.</p>
+<p>Dotazy k ochraně soukromí: <a href="mailto:DOPLNIT_EMAIL">DOPLNIT_EMAIL</a>.</p>
+</section>
+</main></body></html>
