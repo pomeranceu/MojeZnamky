@@ -17,6 +17,7 @@ demonstrační školní účet už není potřeba. Zbývá: ≥ 11 testerů, ode
 | Podpis | `jarsigner` „jar verified.“, SHA256withRSA, certifikát = původní upload klíč (`33:03:8A…DD:C7`) |
 | Obsah | `cz.bakaprumery.app`, versionCode **23**, versionName 1.0.2 (ověřeno z AAB přes aapt2) |
 | Build | `clean test bundleRelease` bez hesel (testy 60/60), podepsáno ručně `jarsigner` v okně cmd |
+| APK na webu | `releases/MojeZnamky-1.0.2-vc23.apk` (3 220 485 B, SHA-256 `cae55f2b…23390118`, podpis v2+v3, původní upload klíč) → https://moje-znamky.cz/download/moje-znamky-1.0.2.apk; web (tlačítko, verze, součet) aktualizován 26. 11. 2026, stará 1.8 zůstává na serveru |
 | Play Console | nahráno 26. 11. 2026; koncept „1.0.2“ v Alpha nyní obsahuje **jen balíček 23** (22 odebrán z vydání, zůstává v knihovně artefaktů); uloženo jako koncept, nic neodesláno ke kontrole |
 
 > Proč vc23: Play nepřijme druhý balíček se stejným versionCode (22 už je nahraný).
