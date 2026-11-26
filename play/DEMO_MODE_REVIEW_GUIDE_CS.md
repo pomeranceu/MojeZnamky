@@ -38,17 +38,15 @@ ke školnímu serveru**. Všechna data jsou smyšlená a režim neposílá žád
   jen datum) v detailu dne rozvrhu.
 - Data dema jsou v samostatném úložišti s vlastním šifrovacím klíčem a neovlivní skutečné účty.
 
-## Text pro Play Console → Obsah aplikace → Přihlašovací údaje (anglicky)
+## Text v Play Console → Obsah aplikace → Přihlašovací údaje (nastaveno 26. 11. 2026)
 
-> The app is a client for the Bakaláři school system and normally requires a school account.
-> **No credentials are needed for review:** on the first screen tap
-> **"Vyzkoušet aplikaci bez přihlášení"** (Try the app without signing in). The app opens a
-> full DEMO mode with fictional data (label "DEMO" in the header). All features are available
-> from the home menu: Známky (grades), Rozvrh (timetable, export to PDF/JPG), Zprávy (messages),
-> Absence, Pololetí (semester results) and Nastavení (settings, account switching).
-> Demo mode does not contact any school server and does not store any credentials.
-> After the app is closed and reopened it starts on the sign-in screen again; tap "Vyzkoušet aplikaci bez přihlášení" to return to demo mode.
+Záznam **„Demo mode - no login needed“** – bez uživatelského jména a hesla, jen pokyny (limit 500 znaků):
 
-Doporučení: v Play Console nahradit zástupný záznam „Demo account (pending)“ tímto textem
-(volba „Je některá část aplikace omezena? → Ano“ + pokyny bez jména a hesla) – až po schválení
-provozovatelem. Demonstrační školní účet pak už není nutný.
+> No credentials needed. On the first screen tap "Vyzkoušet aplikaci bez přihlášení" (Try without
+> signing in) to open DEMO mode with fictional data (label DEMO in the header). All features are in
+> the home menu: Známky (grades), Rozvrh (timetable, PDF/JPG export), Zprávy (messages), Absence,
+> Pololetí (semester), Nastavení (settings, accounts). Demo mode contacts no school server. After
+> reopening the app, tap the same button again.
+
+Zaškrtnuto: „Přihlašovací údaje … poskytují plný přístup ke všem funkcím“ (demo zpřístupní všechny obrazovky).
+Demonstrační školní účet proto není potřeba.

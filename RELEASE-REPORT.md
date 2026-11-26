@@ -6,8 +6,9 @@ Datum: 26. 11. 2026 · Větve: `release/1.0.1`, `feature/1.0.2-demo-multiaccount
 Stav: **hotovo, podepsaný AAB vytvořen a ověřen (26. 11. 2026, 21:37) a nahrán do Play Console** – uzavřené testování
 Alpha: koncept vydání **„1.0.2“** (balíček 22, poznámky cs-CZ z `play/RELEASE_NOTES_1.0.2.md`), balíček 21 z konceptu
 odebrán (zůstává v knihovně artefaktů). Kanál Neaktivní, země Česko, nic neodesláno ke kontrole.
-**Před odesláním změnit v Play Console URL zásad na https://moje-znamky.cz/ochrana-soukromi.html** a v App access
-nahradit zástupný účet pokyny k demo režimu (`play/DEMO_MODE_REVIEW_GUIDE_CS.md`).
+Play Console (26. 11. 2026, uloženo, neodesláno): URL zásad = https://moje-znamky.cz/ochrana-soukromi.html;
+Přihlašovací údaje = „Demo mode - no login needed“ (jen pokyny k demo režimu, žádné jméno/heslo) –
+demonstrační školní účet už není potřeba. Zbývá: ≥ 11 testerů, odeslání ke kontrole, 14 dní testu.
 
 | Podepsaný AAB 1.0.2 | |
 |---|---|
