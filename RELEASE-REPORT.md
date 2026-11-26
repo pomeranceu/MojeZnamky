@@ -4,7 +4,7 @@ Datum: 26. 11. 2026 · Větve: `release/1.0.1`, `feature/1.0.2-demo-multiaccount
 
 ## 0. Verze 1.0.2 – demo režim a více účtů (větev `feature/1.0.2-demo-multiaccount`)
 Stav: **hotovo, podepsaný AAB vytvořen a ověřen (26. 11. 2026, 21:37) a nahrán do Play Console** – uzavřené testování
-Alpha: koncept vydání **„1.0.2“** (balíček 22, poznámky cs-CZ z `play/RELEASE_NOTES_1.0.2.md`), balíček 21 z konceptu
+Alpha: koncept vydání **„1.0.2“** (balíček 23 – dříve 22, poznámky cs-CZ z `play/RELEASE_NOTES_1.0.2.md`), balíček 21 z konceptu
 odebrán (zůstává v knihovně artefaktů). Kanál Neaktivní, země Česko, nic neodesláno ke kontrole.
 Play Console (26. 11. 2026, uloženo, neodesláno): URL zásad = https://moje-znamky.cz/ochrana-soukromi.html;
 Přihlašovací údaje = „Demo mode - no login needed“ (jen pokyny k demo režimu, žádné jméno/heslo) –
@@ -17,7 +17,7 @@ demonstrační školní účet už není potřeba. Zbývá: ≥ 11 testerů, ode
 | Podpis | `jarsigner` „jar verified.“, SHA256withRSA, certifikát = původní upload klíč (`33:03:8A…DD:C7`) |
 | Obsah | `cz.bakaprumery.app`, versionCode **23**, versionName 1.0.2 (ověřeno z AAB přes aapt2) |
 | Build | `clean test bundleRelease` bez hesel (testy 60/60), podepsáno ručně `jarsigner` v okně cmd |
-| Play Console | **zatím nenahráno** – koncept „1.0.2“ v Alpha stále obsahuje balíček 22 |
+| Play Console | nahráno 26. 11. 2026; koncept „1.0.2“ v Alpha nyní obsahuje **jen balíček 23** (22 odebrán z vydání, zůstává v knihovně artefaktů); uloženo jako koncept, nic neodesláno ke kontrole |
 
 > Proč vc23: Play nepřijme druhý balíček se stejným versionCode (22 už je nahraný).
 > Proč ne `scripts/sign-release.ps1`: Avast (AMSI kontrola PowerShellu) 26. 11. 2026 dvakrát ukončil okno
