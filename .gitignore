@@ -19,3 +19,7 @@ keystore.properties
 local-signing.properties
 /app/release/
 /app/build/outputs/
+
+# release bundles (built artefacts)
+/releases/*.aab
+/releases/*.apk
