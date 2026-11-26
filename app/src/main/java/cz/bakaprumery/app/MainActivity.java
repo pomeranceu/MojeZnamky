@@ -88,7 +88,7 @@ public class MainActivity extends AppCompatActivity {
             "https://znamky.panska.cz";
 
     private static final String PRIVACY_POLICY_URL =
-            "https://rebelscorestudio.github.io/moje-znamky-privacy/";
+            "https://moje-znamky.cz/ochrana-soukromi.html";
 
     private static final String SERVER_KEY = "server_url";
     private static final String SCHOOL_NAME_KEY = "school_display_name";
@@ -136,6 +136,7 @@ public class MainActivity extends AppCompatActivity {
     private DemoBackend demoBackend;
     private String tokenKeyAlias = AccountRegistry.LEGACY_TOKEN_ALIAS;
     private boolean reloginPromptShown;
+    private boolean removingAccount;
     private ScrollView scroll;
     private LinearLayout content;
     private LinearLayout subjectList;
@@ -10373,7 +10374,11 @@ public class MainActivity extends AppCompatActivity {
         for (AccountRegistry.Account item : registry.accounts()) {
             addAccountRow(d, item, item.id.equals(activeId));
         }
-        addAccountRow(d, AccountRegistry.demo(), demoMode);
+        // Demo nabízíme jen tehdy, když není přihlášený žádný skutečný účet
+        // (nebo když je demo právě zapnuté, aby bylo vidět, kde uživatel je).
+        if (demoMode || registry.accounts().isEmpty()) {
+            addAccountRow(d, AccountRegistry.demo(), demoMode);
+        }
 
         TextView add = actionText("+ Přidat účet");
         add.setContentDescription("Přidat účet Bakalářů");
@@ -10500,22 +10505,29 @@ public class MainActivity extends AppCompatActivity {
 
     /** Pruh na hlavní stránce, aby demo nebylo možné zaměnit se skutečným účtem. */
     private void addDemoBanner() {
-        LinearLayout banner = createSemesterCard();
-        banner.setBackground(round(cardColor, accentColor, 16));
-        TextView title = text("DEMO · ukázková data", 15, accentColor, true);
-        banner.addView(title);
-        TextView info = text("Jména, známky, rozvrh i zprávy jsou smyšlené. "
-                + "Nic se nenačítá ze školy ani neodesílá.", 12, secondaryColor, false);
-        LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(-1, -2);
-        infoParams.topMargin = dp(4);
-        banner.addView(info, infoParams);
-        TextView login = actionText("Přihlásit se ke skutečnému účtu");
-        LinearLayout.LayoutParams loginParams = new LinearLayout.LayoutParams(-2, -2);
-        loginParams.topMargin = dp(6);
-        banner.addView(login, loginParams);
+        // Kompaktní jednořádkový pruh, aby se všechny dlaždice menu vešly na obrazovku.
+        LinearLayout banner = new LinearLayout(this);
+        banner.setOrientation(LinearLayout.HORIZONTAL);
+        banner.setGravity(Gravity.CENTER_VERTICAL);
+        banner.setPadding(dp(14), dp(8), dp(8), dp(8));
+        banner.setBackground(round(cardColor, accentColor, 14));
+        banner.setContentDescription("Demo režim: ukázková smyšlená data. Nic se neodesílá.");
+
+        TextView info = text("DEMO · smyšlená data", 13, accentColor, true);
+        info.setMaxLines(1);
+        info.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        banner.addView(info, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView login = text("Přihlásit se →", 13, accentColor, true);
+        login.setPadding(dp(10), dp(6), dp(6), dp(6));
+        login.setClickable(true);
+        login.setFocusable(true);
+        login.setContentDescription("Přihlásit se ke skutečnému účtu");
         login.setOnClickListener(v -> showLoginDialog(null, null));
+        banner.addView(login, new LinearLayout.LayoutParams(-2, -2));
+
         LinearLayout.LayoutParams bannerParams = new LinearLayout.LayoutParams(-1, -2);
-        bannerParams.bottomMargin = dp(14);
+        bannerParams.bottomMargin = dp(8);
         subjectList.addView(banner, bannerParams);
     }
 
@@ -10603,37 +10615,61 @@ public class MainActivity extends AppCompatActivity {
 
     /** Odstraní účet a jen jeho data i klíče; aktivní účet nahradí jiný účet nebo demo režim. */
     private void removeAccount(AccountRegistry.Account target) {
-        boolean wasActive = account != null && target.id.equals(account.id);
-        SharedPreferences targetPrefs = AccountStore.prefs(this, target);
-        if (wasActive) NotificationJobService.cancel(this);
-        synchronized (AUTH_TOKEN_LOCK) {
-            if (!SecurePreferences.clearAccountData(targetPrefs)) {
-                if (wasActive) NotificationJobService.ensureScheduled(this);
-                Toast.makeText(this,
-                        "Lokální data účtu se nepodařilo bezpečně odstranit. Účet zůstal přihlášený.",
-                        Toast.LENGTH_LONG).show();
-                return;
-            }
-            SecurePreferences.deleteKey(targetPrefs);
-            SecurePreferences.deleteKeyAlias(target.tokenKeyAlias);
-            if (target.usesLegacyStorage()) {
-                // Původní soubor si ponechá nastavení vzhledu pro další účet.
-                targetPrefs.edit().remove(AccountStore.SESSION_INVALID_KEY).commit();
-            } else {
-                targetPrefs.edit().clear().commit();
-                deleteSharedPreferences(target.prefsName);
-            }
-        }
-        AccountRegistry registry = AccountStore.load(this);
-        registry.remove(target.id);
-        AccountStore.save(this, registry);
-
-        Toast.makeText(this, "Účet byl odebrán.", Toast.LENGTH_SHORT).show();
+        if (removingAccount) return;
+        removingAccount = true;
+        final boolean wasActive = account != null && target.id.equals(account.id);
         if (wasActive) {
-            restartForAccountSwitch();
-        } else {
-            showAccountsScreen();
+            // Žádné nové obnovení dat aktivního účtu během odhlašování.
+            autoRefreshHandler.removeCallbacks(autoRefreshRunnable);
+            NotificationJobService.cancel(this);
         }
+        Toast.makeText(this, "Odhlašuji účet…", Toast.LENGTH_SHORT).show();
+
+        // Zámek přihlášení může právě držet obnova tokenu přes síť (aplikace nebo kontrola
+        // na pozadí). Na hlavním vlákně by se na něj čekalo a aplikace by zamrzla, proto
+        // odhlášení běží ve vlastním vlákně a obrazovku přepneme až po dokončení.
+        new Thread(() -> {
+            boolean ok;
+            SharedPreferences targetPrefs = AccountStore.prefs(this, target);
+            synchronized (AUTH_TOKEN_LOCK) {
+                ok = SecurePreferences.clearAccountData(targetPrefs);
+                if (ok) {
+                    SecurePreferences.deleteKey(targetPrefs);
+                    SecurePreferences.deleteKeyAlias(target.tokenKeyAlias);
+                    if (target.usesLegacyStorage()) {
+                        // Původní soubor si ponechá nastavení vzhledu pro další účet.
+                        targetPrefs.edit().remove(AccountStore.SESSION_INVALID_KEY).commit();
+                    } else {
+                        targetPrefs.edit().clear().commit();
+                        deleteSharedPreferences(target.prefsName);
+                    }
+                    AccountRegistry registry = AccountStore.load(this);
+                    registry.remove(target.id);
+                    ok = AccountStore.save(this, registry);
+                }
+            }
+            final boolean removed = ok;
+            runOnUiThread(() -> {
+                removingAccount = false;
+                if (isFinishing() || isDestroyed()) return;
+                if (!removed) {
+                    if (wasActive) {
+                        NotificationJobService.ensureScheduled(this);
+                        startAutoRefresh();
+                    }
+                    Toast.makeText(this,
+                            "Lokální data účtu se nepodařilo bezpečně odstranit. Účet zůstal přihlášený.",
+                            Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Toast.makeText(this, "Účet byl odebrán.", Toast.LENGTH_SHORT).show();
+                if (wasActive) {
+                    restartForAccountSwitch();
+                } else {
+                    showAccountsScreen();
+                }
+            });
+        }, "MojeZnamkyRemoveAccount").start();
     }
 
     /** Nabídne nové přihlášení účtu s vypršelou relací (nejvýš jednou za spuštění). */

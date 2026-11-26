@@ -45,7 +45,7 @@ Případně v Obchodě Play na stránce aplikace použij „Soukromá zpětná v
 
 ## Soukromí
 Aplikace komunikuje jen se serverem tvé školy, heslo neukládá a nemá vlastní server.
-Vývojář tvé známky ani zprávy nevidí. Zásady: https://rebelscorestudio.github.io/moje-znamky-privacy/
+Vývojář tvé známky ani zprávy nevidí. Zásady: https://moje-znamky.cz/ochrana-soukromi.html
 
 ---
 

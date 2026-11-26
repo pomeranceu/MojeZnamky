@@ -52,7 +52,7 @@ Moje Známky jsou nezávislá aplikace. Nejsou oficiální aplikací společnost
 ## Další údaje
 - Kategorie: Vzdělávání
 - E-mail: rebelscore.studio@gmail.com
-- Zásady ochrany osobních údajů: https://rebelscorestudio.github.io/moje-znamky-privacy/
+- Zásady ochrany osobních údajů: https://moje-znamky.cz/ochrana-soukromi.html
 - Web: lze uvést stejnou adresu (není povinné)
 
 ## Grafika – stav

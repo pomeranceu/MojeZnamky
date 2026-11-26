@@ -3,7 +3,8 @@
 Vše níže vychází z kódu větve `release/1.0.1`. Formulář musí potvrdit provozovatel.
 
 ## Privacy policy
-https://rebelscorestudio.github.io/moje-znamky-privacy/
+https://moje-znamky.cz/ochrana-soukromi.html
+(od verze 1.0.2 odkaz v aplikaci; dříve https://rebelscorestudio.github.io/moje-znamky-privacy/)
 (odkaz je nově i v aplikaci: Nastavení → Zásady ochrany osobních údajů)
 Opravené znění (verze 1.2) je zveřejněné.
 

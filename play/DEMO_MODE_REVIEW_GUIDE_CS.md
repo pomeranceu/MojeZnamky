@@ -10,7 +10,7 @@ ke školnímu serveru**. Všechna data jsou smyšlená a režim neposílá žád
 2. **Zvolit demo režim.** Pod přihlašovacím formulářem klepnout na
    **„Vyzkoušet aplikaci bez přihlášení“**. Není potřeba jméno ani heslo.
 3. Aplikace se otevře v demo režimu: v záhlaví je štítek **DEMO** a na hlavní stránce pruh
-   „DEMO · ukázková data“.
+   „DEMO · smyšlená data“ s odkazem „Přihlásit se →“.
 4. **Projít funkce** z hlavní nabídky:
 
 | Dlaždice | Co vyzkoušet |
@@ -22,7 +22,7 @@ ke školnímu serveru**. Všechna data jsou smyšlená a režim neposílá žád
 | **Pololetí** | Pololetní vysvědčení předchozího školního roku, přehled průměrů a absence, výchovná opatření. |
 | **Nastavení** | Světlý/tmavý režim, velikost aplikace, limit upozornění na absenci, zásady ochrany osobních údajů, **Změnit účet**, **Obnovit demo data**, **Ukončit demo režim**. |
 
-5. **Správa účtů:** Nastavení → **Změnit účet** zobrazí seznam účtů s položkou „Demo režim“
+5. **Správa účtů:** Nastavení → **Změnit účet** zobrazí seznam účtů s položkou „Demo režim“ (položka dema se nabízí jen bez přihlášeného skutečného účtu)
    (označenou DEMO/AKTIVNÍ) a tlačítkem „+ Přidat účet“.
 6. **Obnovení dat:** Nastavení → **Obnovit demo data** vrátí vlastní známky, přečtené zprávy
    a ukázkové omluvenky do původního stavu.
@@ -47,7 +47,7 @@ ke školnímu serveru**. Všechna data jsou smyšlená a režim neposílá žád
 > from the home menu: Známky (grades), Rozvrh (timetable, export to PDF/JPG), Zprávy (messages),
 > Absence, Pololetí (semester results) and Nastavení (settings, account switching).
 > Demo mode does not contact any school server and does not store any credentials.
-> To return to demo mode later: Nastavení → Změnit účet → Demo režim.
+> Demo mode stays active after the app is closed and reopened.
 
 Doporučení: v Play Console nahradit zástupný záznam „Demo account (pending)“ tímto textem
 (volba „Je některá část aplikace omezena? → Ano“ + pokyny bez jména a hesla) – až po schválení
