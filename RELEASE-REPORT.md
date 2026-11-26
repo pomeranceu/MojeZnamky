@@ -74,7 +74,7 @@ Všechny deklarace v Obsahu aplikace jsou vyplněné (karta „Vyžaduje pozorno
 | Zásady ochrany soukromí | `https://rebelscorestudio.github.io/moje-znamky-privacy/` | OK (verze 1.2 zveřejněna, odkaz i v aplikaci od 1.0.1) |
 | Zabezpečení údajů | Shromažďuje: ID uživatelů, Jiné zprávy v aplikaci; nesdílí; šifrováno při přenosu; účty nelze vytvořit, přihlášení účty vytvořenými školou; žádost o smazání: Ne | OK – známky/rozvrh se jen stahují ze školního serveru, ze zařízení neodcházejí, proto nejsou „shromažďované“ |
 | Cílové publikum | 6–17 let → platí zásady pro rodiny | Aplikace je splňuje (bez reklam, analytiky a SDK třetích stran) |
-| Přihlašovací údaje (App access) | Omezený přístup: Ano; uložen jeden záznam „Demo account – Panska school“ | **RIZIKO** – viz bod 12 |
+| Přihlašovací údaje (App access) | Omezený přístup: Ano; záznam „Demo account (pending)“ se zástupnými hodnotami | **Chybí demo účet** – viz bod 12 |
 | Reklamy, zdravotní/finanční/úřední aplikace, inzertní ID | vyplněno | OK |
 | Kategorie | Vzdělávání | OK |
 **8 změn není odesláno ke kontrole** (Přehled publikování) – záměrně neodesláno, dokud nebude vyřešen demo účet.
@@ -106,9 +106,11 @@ Produkce: Neaktivní. Aplikace zatím nebyla odeslána ke kontrole.
 Zatím neexistuje veřejná stránka (po publikaci: https://play.google.com/store/apps/details?id=cz.bakaprumery.app).
 
 ## 12. Zbývající úkoly pro člověka
-1. **Demo účet (App access)**: uložený záznam „Demo account – Panska school“ spolu s odstraněným screenshotem
-   naznačuje, že může jít o osobní školní účet. Pokud ano, smazat ho a nahradit vyhrazeným demo účtem
-   s fiktivními daty (požadavky v `play/TESTING_CS.md`). Bez platného demo účtu hrozí zamítnutí.
+1. **Demo účet (App access)**: původní záznam obsahoval osobní školní účet provozovatele (potvrzeno
+   26. 11. 2026). Console nedovolí smazat poslední záznam, proto byly jméno, heslo i pokyny přepsány
+   zástupnými hodnotami („Demo account (pending)“) a uloženo – osobní údaje už v Console nejsou.
+   Doporučeno: změnit heslo k tomuto školnímu účtu (bylo uložené u Googlu). Zajistit vyhrazený demo účet
+   s fiktivními daty (`play/TESTING_CS.md`) a vložit ho sem; jinak bude aplikace při kontrole zamítnuta.
 2. **Podepsat AAB**: `keystore.properties` podle `keystore.properties.example` + `scripts/build-signed-aab.ps1`.
 3. **12 skutečných testerů** (Google účty) → poslat e-maily, pak nahraju AAB do uzavřeného testu a pošlu odkaz.
 4. Nahradit screenshoty Známky/Absence fiktivními daty a doplnit screenshot Nastavení bez serveru/účtu.
