@@ -845,7 +845,7 @@ public class MainActivity extends AppCompatActivity {
         if (iconRes == R.drawable.ic_nav_messages) {
             // Při nepřečtených zprávách se ikona vymění za variantu s tečkou
             // (ic_nav_messages_unread) a počet se vepíše přímo do tečky.
-            // Střed tečky v ikoně 84 dp je přibližně (64, 24) dp, průměr ≈ 14 dp.
+            // Střed tečky v ikoně 84 dp je přibližně (65, 23) dp, průměr ≈ 15 dp.
             homeMessagesIcon = icon;
             TextView badge = text("", 11, Color.rgb(90, 55, 0), true);
             badge.setGravity(Gravity.CENTER);
@@ -856,8 +856,8 @@ public class MainActivity extends AppCompatActivity {
             badge.setVisibility(View.GONE);
             android.widget.FrameLayout.LayoutParams badgeParams =
                     new android.widget.FrameLayout.LayoutParams(dp(18), dp(18), Gravity.TOP | Gravity.START);
-            badgeParams.leftMargin = dp(55);
-            badgeParams.topMargin = dp(15);
+            badgeParams.leftMargin = dp(56);
+            badgeParams.topMargin = dp(14);
             iconFrame.addView(badge, badgeParams);
             homeMessagesBadge = badge;
         }
