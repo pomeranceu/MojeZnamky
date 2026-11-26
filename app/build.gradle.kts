@@ -9,6 +9,14 @@ plugins {
 val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
     if (keystorePropsFile.isFile) keystorePropsFile.reader(Charsets.UTF_8).use { load(it) }
+    // Alternativa bez souboru: proměnné prostředí nastavené jen pro jeden běh
+    // (scripts/build-signed-aab.ps1 se na hesla zeptá a nikam je neukládá).
+    mapOf(
+        "storeFile" to "MZ_STORE_FILE", "storePassword" to "MZ_STORE_PASSWORD",
+        "keyAlias" to "MZ_KEY_ALIAS", "keyPassword" to "MZ_KEY_PASSWORD",
+    ).forEach { (key, env) ->
+        if (getProperty(key).isNullOrBlank()) System.getenv(env)?.let { setProperty(key, it) }
+    }
 }
 val hasUploadKey = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
     .all { !keystoreProps.getProperty(it).isNullOrBlank() }
