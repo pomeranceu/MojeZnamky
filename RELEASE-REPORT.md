@@ -26,14 +26,24 @@ Stav: **zdrojový kód hotový a otestovaný na úrovni unit testů, buildu a li
 | Clean build (debug) | OK |
 | Unit testy | **57/57 OK** (nové: AccountRegistry 15, DemoBackend 14, SessionError 2) |
 | Android Lint (release) | 0 chyb; v nových souborech jen 2 varování ApplySharedPref (záměrný `commit()`) |
-| Instrumentované testy (`AccountStoreInstrumentedTest`, 7 testů: Keystore, migrace 1.0.1, izolace, odebrání, restart, šifrovaný seznam) | **zkompilovány, NESPUŠTĚNY** – chybí zařízení/emulátor |
-| Ruční test UI na zařízení | **NEPROVEDEN** – emulátor nejde spustit (vypnutá HW virtualizace) |
+| Instrumentované testy na Samsung Galaxy S24 (SM-S921B, Android 17 / API 37) | **8/8 OK** (`AccountStoreInstrumentedTest` 7 + ukázkový 1): skutečný Android Keystore, migrace 1.0.1, kryptografická izolace účtů, odebrání, restart, šifrovaný seznam účtů |
+| Ruční test na stejném telefonu (ladicí balíček `cz.bakaprumery.app.debug` vedle verze z Google Play) | viz tabulka níže |
+
+**Ruční test na telefonu (26. 11. 2026)**
+| Scénář | Výsledek |
+|---|---|
+| Aktualizace 1.0.1 → 1.0.2 s přihlášeným skutečným účtem | OK – bez výzvy k přihlášení, data čitelná, vznikl šifrovaný seznam účtů, `baka_preferences` beze změny |
+| Demo: Známky, Rozvrh (zrušená hodina), Zprávy, Absence, Pololetí, označení DEMO | OK |
+| Demo: přečtení zprávy (odznak 3 → 2) a „Obnovit demo data“ (zpět 3) | OK |
+| Demo: omluvenka – formulář, potvrzení, simulované odeslání, historie | OK – nic neodešlo |
+| Demo → skutečný účet a zpět, restart aplikace (aktivní účet zůstane) | OK – bez nového přihlášení |
+| Seznam účtů (stav „Přihlášen“, AKTIVNÍ/DEMO) a dialog „+ Přidat účet“, katalog škol z dema | OK |
+| Vypršelé přihlášení – výzva „Přihlásit se znovu“ jen pro daný účet | OK (simulováno příznakem) |
+| Nalezené a opravené chyby | 1) odznak nepřečtených zpráv chyběl po spuštění (starší chyba – kontrola běžela před načtením tokenu); 2) zkrácený toast u demo omluvenky; 3) zavádějící log „Odesílám omluvenku školnímu serveru“ v demu |
+| Zatím neověřeno | druhý skutečný účet (přidání, přepínání, izolace dat), odebrání účtu v UI, oznámení a widget po přepnutí |
 
 **Co ještě ověřit na zařízení před vydáním 1.0.2**
-1. Aktualizace z 1.0.1 → 1.0.2 s přihlášeným účtem (zůstane přihlášen, data čitelná).
-2. Demo: všechny dlaždice, obnovení demo dat, restart v demu, přechod z dema na skutečný účet.
-3. Dva skutečné účty: přidání, přepínání, restart, odebrání, oznámení a widget po přepnutí.
-4. `./gradlew connectedDebugAndroidTest` (instrumentované testy).
+1. Dva skutečné účty: přidání, přepínání, izolace dat, odebrání, oznámení a widget po přepnutí.
 
 **Dopady na Google Play a dokumenty**
 - App access: místo demonstračního školního účtu lze uvést pokyny k demo režimu – text v

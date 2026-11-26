@@ -49,6 +49,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Ladicí verze se instaluje vedle verze z Google Play a nesahá na její data ani klíče.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             if (hasUploadKey) signingConfig = signingConfigs.getByName("upload")
             optimization {

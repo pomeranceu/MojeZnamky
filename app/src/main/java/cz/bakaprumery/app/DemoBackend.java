@@ -183,7 +183,7 @@ final class DemoBackend {
         root.put("sent", sent);
         state.save(root.toString());
         return new JSONObject().put("Message",
-                "DEMO: omluvenka se nikam neodeslala – uložila se jen do ukázkové historie.");
+                "DEMO: nic se neodeslalo, omluvenka je jen v ukázkové historii.");
     }
 
     // ------------------------------------------------------------------ data

@@ -415,6 +415,9 @@ public class MainActivity extends AppCompatActivity {
             // Známky obnovíme hned při každém spuštění; následně vrátíme otevřenou stránku.
             refreshMarks();
             prefetchPermanentTimetableIfNeeded();
+            // Domovská stránka se vykreslila dřív, než byl načten token, a kontrola
+            // nepřečtených zpráv se proto přeskočila – spustíme ji teď.
+            if ("home".equals(activePage)) refreshUnreadMessages();
             if (state != null) {
                 restoreActivePage();
             }
@@ -6085,7 +6088,9 @@ public class MainActivity extends AppCompatActivity {
                 payload.put("Attachments", new JSONArray());
                 payload.put("DraftDate", JSONObject.NULL);
 
-                android.util.Log.i("Apology", "Odesílám omluvenku školnímu serveru.");
+                android.util.Log.i("Apology", demoMode
+                        ? "Demo: omluvenka se uloží jen do ukázkové historie."
+                        : "Odesílám omluvenku školnímu serveru.");
                 JSONObject response = requestJsonPayload(
                         "POST", baseUrl() + "/api/3/komens/message", access, payload);
                 String serverMessage = response.optString("Message", "").trim();

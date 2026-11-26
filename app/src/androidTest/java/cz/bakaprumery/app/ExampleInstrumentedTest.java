@@ -21,6 +21,8 @@ public class ExampleInstrumentedTest {
     public void useAppContext() {
         // Context of the app under test.
         Context appContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        assertEquals("cz.bakaprumery.app", appContext.getPackageName());
+        // Ladicí sestavení má příponu .debug, aby se instalovalo vedle verze z Google Play.
+        String name = appContext.getPackageName();
+        assertTrue(name, name.equals("cz.bakaprumery.app") || name.equals("cz.bakaprumery.app.debug"));
     }
 }
