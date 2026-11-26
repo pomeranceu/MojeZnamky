@@ -87,6 +87,9 @@ public class MainActivity extends AppCompatActivity {
     private static final String DEFAULT_SERVER =
             "https://znamky.panska.cz";
 
+    private static final String PRIVACY_POLICY_URL =
+            "https://rebelscorestudio.github.io/moje-znamky-privacy/";
+
     private static final String PREFS = "baka_preferences";
     private static final String SERVER_KEY = "server_url";
     private static final String SCHOOL_NAME_KEY = "school_display_name";
@@ -9768,6 +9771,17 @@ public class MainActivity extends AppCompatActivity {
                 () -> {
                     d.dialog.dismiss();
                     showAbsencePredictionLimitDialog();
+                });
+
+        settingRow(d.body, "Zásady ochrany osobních údajů",
+                "Jak aplikace pracuje s údaji",
+                () -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW,
+                                android.net.Uri.parse(PRIVACY_POLICY_URL)));
+                    } catch (android.content.ActivityNotFoundException e) {
+                        Toast.makeText(this, PRIVACY_POLICY_URL, Toast.LENGTH_LONG).show();
+                    }
                 });
 
         settingRow(d.body, "Odhlásit se",
