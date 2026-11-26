@@ -268,7 +268,9 @@ public class NotificationJobService extends JobService {
         JobScheduler scheduler = (JobScheduler) context.getSystemService(JOB_SCHEDULER_SERVICE);
         if (scheduler == null) return;
         ComponentName component = new ComponentName(context, NotificationJobService.class);
-        try {
+        // setExpedited existuje až od Androidu 12 (API 31); na Androidu 8–11 by
+        // volání shodilo aplikaci (NoSuchMethodError), proto rovnou běžná úloha.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) try {
             JobInfo job = new JobInfo.Builder(EXPEDITED_JOB_ID, component)
                     .setExpedited(true)
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
