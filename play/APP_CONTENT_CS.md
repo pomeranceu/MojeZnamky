@@ -23,6 +23,11 @@ Instrukce pro recenzenta (doplnit server, jméno, heslo – nevymýšlet):
 3. Spodní lišta: Známky, Rozvrh, Absence, Pololetí, Zprávy, Nastavení.
 
 ## Data safety – doporučené odpovědi
+
+> **Stav v Play Console (26. 11. 2026):** deklarováno jen „ID uživatelů“ a „Jiné zprávy v aplikaci“,
+> nesdílí se, šifrováno při přenosu. To je obhajitelné: jméno, známky a absence se pouze stahují ze
+> školního serveru a zařízení neopouštějí, takže podle definice Google nejsou „shromažďované“.
+> Tabulka níže je konzervativnější varianta – měnit Console není nutné.
 „Collect“ = data opouštějí zařízení. Aplikace je posílá jen na školní server zvolený uživatelem
 (a datum na svatkyapi.cz, vyhledávací dotaz na sluzby.bakalari.cz – nejde o uživatelská data).
 

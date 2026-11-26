@@ -67,32 +67,52 @@ záměrně neaktualizuji.
   ale pokud by byl provozovatel považován za správce, anonymní označení **nemusí stačit**. Rozhodnutí je na
   provozovateli (případně právník). Google Play sám jméno v zásadách nevyžaduje, stačí kontakt.
 
-## 7. Data Safety a deklarace
-Připraveno v `play/APP_CONTENT_CS.md` (Data safety, App access, Target audience, Content rating, Permissions, Ads).
-Ve Play Console **nevyplněno** – nemám přihlášenou relaci.
+## 7. Data Safety a deklarace (ověřeno v Play Console 26. 11. 2026)
+Všechny deklarace v Obsahu aplikace jsou vyplněné (karta „Vyžaduje pozornost“ je prázdná).
+| Položka | Stav v Console | Soulad s kódem |
+|---|---|---|
+| Zásady ochrany soukromí | `https://rebelscorestudio.github.io/moje-znamky-privacy/` | OK (verze 1.2 zveřejněna, odkaz i v aplikaci od 1.0.1) |
+| Zabezpečení údajů | Shromažďuje: ID uživatelů, Jiné zprávy v aplikaci; nesdílí; šifrováno při přenosu; účty nelze vytvořit, přihlášení účty vytvořenými školou; žádost o smazání: Ne | OK – známky/rozvrh se jen stahují ze školního serveru, ze zařízení neodcházejí, proto nejsou „shromažďované“ |
+| Cílové publikum | 6–17 let → platí zásady pro rodiny | Aplikace je splňuje (bez reklam, analytiky a SDK třetích stran) |
+| Přihlašovací údaje (App access) | Omezený přístup: Ano; uložen jeden záznam „Demo account – Panska school“ | **RIZIKO** – viz bod 12 |
+| Reklamy, zdravotní/finanční/úřední aplikace, inzertní ID | vyplněno | OK |
+| Kategorie | Vzdělávání | OK |
+**8 změn není odesláno ke kontrole** (Přehled publikování) – záměrně neodesláno, dokud nebude vyřešen demo účet.
 
-## 8. Interní a uzavřené testování
-Nezjištěno – Play Console v prohlížeči není přihlášená. Podle zadání: interní vydání „1.0.0 – První testovací verze“,
-seznam „Test 1“, 1 tester. Pokud jde o osobní účet založený po 13. 11. 2023: potřeba **≥ 12 skutečných testerů**
-v uzavřeném testu **14 dní nepřetržitě** → aktuálně chybí **11 lidí**.
+### Záznam v obchodě – změny provedené v Console (uloženo jako koncept, neodesláno)
+- Úplný popis: oprava překlepu „přináší přemohl byhled“ → „přináší přehled“; řádek „Orientační predikce
+  výsledného hodnocení“ nahrazen „Vlastní známky ukážou, jak by se změnil průměr“ (predikce známky v kódu
+  není, existuje jen predikce absence); doplněno „Upozornění na změny v rozvrhu“ a „Widget Novinky“.
+- Odstraněn 5. screenshot (Nastavení): zobrazoval skutečný školní server a skutečné uživatelské jméno účtu.
+  Zbývají 4 screenshoty (min. 2). Screenshoty Známky a Absence ukazují reálně vypadající známky a absenci
+  (bez jména) – doporučeno nahradit fiktivními daty.
+- Ikona 512×512 a hlavní grafika 1024×500 jsou nahrány. Krátký popis (53 znaků) ponechán.
+
+## 8. Interní a uzavřené testování (ověřeno)
+- Typ účtu: **osobní**, status obchodníka: neobchodnický subjekt. Datum založení Console nezobrazuje,
+  ale Panel aplikace požadavek uzavřeného testu přímo vyžaduje → účet spadá pod pravidlo pro účty po 13. 11. 2023.
+- Interní testování: „1.0.0 – První testovací verze“ (vc 20) – **Dostupné interním testerům**, plné vydávání.
+- Nahrané balíčky: vc 19 (1.8, neaktivní), vc 20 (1.0.0, aktivní). Nejvyšší versionCode = 20 → 21 je správně.
+- Uzavřené testování: **neexistuje**; Panel: „Do uzavřeného testu musí být přihlášeno alespoň 12 testerů –
+  aktuálně přihlášeno 0“. Chybí **12 skutečných testerů** a 14 dní testu. Postup: `play/TESTING_CS.md`.
 
 ## 9. Produkční přístup
-Nezjištěno (bez přístupu do Play Console). Pravděpodobně ještě nesplněn – viz bod 8.
+Nesplněn – „Požádat o přístup k produkční verzi“ je dostupné až po 14denním uzavřeném testu s ≥ 12 testery.
 
 ## 10. Produkční vydání
-Neodesláno.
+Produkce: Neaktivní. Aplikace zatím nebyla odeslána ke kontrole.
 
 ## 11. Odkaz na Google Play
-Zatím neexistuje veřejně dostupná stránka.
+Zatím neexistuje veřejná stránka (po publikaci: https://play.google.com/store/apps/details?id=cz.bakaprumery.app).
 
-## 12. Zbývající překážky (musí udělat člověk)
-1. ~~Sloučit opravené zásady~~ – hotovo.
-2. Podepsat AAB: Android Studio → Build → Generate Signed App Bundle → existující keystore → release
-   (nebo přidat `keystore.properties` mimo Git).
-3. Přihlásit Play Console (v prohlížeči) – ověřit typ účtu, datum založení a upozornění.
-4. Zajistit 12 skutečných testerů na 14 dní (uzavřený test), potom požádat o produkční přístup.
-5. Zajistit demonstrační školní účet pro recenzi Google (nesmí to být osobní účet).
-6. Rozhodnout cílovou věkovou skupinu (pod 13 let = pravidla Families).
-7. Pořídit screenshoty s fiktivními daty a dodat hlavní grafiku 1024×500 (není v pracovním prostředí).
-8. Pro testy na emulátoru zapnout ve Windows „Platforma hypervisoru Windows“ (vyžaduje restart), nebo připojit telefon s USB laděním.
-9. Rozhodnout o uvedení provozovatele v zásadách (bod 6).
+## 12. Zbývající úkoly pro člověka
+1. **Demo účet (App access)**: uložený záznam „Demo account – Panska school“ spolu s odstraněným screenshotem
+   naznačuje, že může jít o osobní školní účet. Pokud ano, smazat ho a nahradit vyhrazeným demo účtem
+   s fiktivními daty (požadavky v `play/TESTING_CS.md`). Bez platného demo účtu hrozí zamítnutí.
+2. **Podepsat AAB**: `keystore.properties` podle `keystore.properties.example` + `scripts/build-signed-aab.ps1`.
+3. **12 skutečných testerů** (Google účty) → poslat e-maily, pak nahraju AAB do uzavřeného testu a pošlu odkaz.
+4. Nahradit screenshoty Známky/Absence fiktivními daty a doplnit screenshot Nastavení bez serveru/účtu.
+5. Po vyřešení bodu 1 odeslat 8 čekajících změn ke kontrole (Přehled publikování).
+6. Po 14 dnech testu požádat o produkční přístup (dotazník o testu).
+7. Testy na zařízení: zapnout „Platforma hypervisoru Windows“ (restart) nebo připojit telefon s USB laděním.
+8. Rozhodnout o uvedení provozovatele v zásadách (bod 6).
