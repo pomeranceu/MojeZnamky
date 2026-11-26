@@ -23,3 +23,4 @@ local-signing.properties
 # release bundles (built artefacts)
 /releases/*.aab
 /releases/*.apk
+/releases/*.txt
