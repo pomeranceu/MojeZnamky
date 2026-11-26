@@ -223,6 +223,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean receivedWebViewAttempted = false;
     // Tečka s počtem nepřečtených zpráv na ikoně „Zprávy“ v Menu (bez nepřečtených skrytá).
     private TextView homeMessagesBadge;
+    private android.widget.ImageView homeMessagesIcon;
     private long unreadCheckedAt = 0L;
     private boolean receivedWebViewExtractionRunning = false;
     private int receivedWebViewExtractionAttempts = 0;
@@ -727,6 +728,7 @@ public class MainActivity extends AppCompatActivity {
         };
 
         homeMessagesBadge = null;
+        homeMessagesIcon = null;
         if (demoMode) addDemoBanner();
         for (int i = 0; i < icons.length; i += 2) {
             LinearLayout row = new LinearLayout(this);
@@ -749,13 +751,28 @@ public class MainActivity extends AppCompatActivity {
         resetMainScrollToTop(generation);
     }
 
-    /** Počet nepřečtených zpráv (přijaté + nástěnka) v tečce ikony; při nule se tečka skryje. */
+    /**
+     * Nepřečtené zprávy (přijaté + nástěnka): ikona s tečkou a počtem vepsaným do tečky.
+     * Bez nepřečtených zpráv se zobrazí ikona bez tečky.
+     */
     private void updateHomeMessagesBadge() {
         if (homeMessagesBadge == null) return;
         int unread = unreadKomensCount(receivedMessagesData) + unreadKomensCount(noticeboardMessagesData);
-        homeMessagesBadge.setText(unread > 99 ? "99+" : String.valueOf(unread));
+        if (homeMessagesIcon != null) {
+            homeMessagesIcon.setImageResource(unread > 0
+                    ? R.drawable.ic_nav_messages_unread : R.drawable.ic_nav_messages);
+        }
+        String label = unread > 99 ? "99+" : String.valueOf(unread);
+        homeMessagesBadge.setText(label);
+        // Tečka má pevnou velikost, delší číslo proto zmenšíme, aby se do ní vešlo.
+        homeMessagesBadge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                dp(label.length() >= 3 ? 7 : label.length() == 2 ? 9 : 11));
         homeMessagesBadge.setVisibility(unread > 0 ? View.VISIBLE : View.GONE);
-        homeMessagesBadge.setContentDescription(unread + " nepřečtených zpráv");
+        View tile = (View) homeMessagesBadge.getParent();
+        if (tile != null && tile.getParent() instanceof View) {
+            ((View) tile.getParent()).setContentDescription(unread > 0
+                    ? "Zprávy, " + unread + " nepřečtených" : "Zprávy");
+        }
     }
 
     /** Na pozadí zjistí nepřečtené zprávy pro tečku v Menu, nejvýš jednou za minutu. */
@@ -826,21 +843,20 @@ public class MainActivity extends AppCompatActivity {
         android.widget.FrameLayout iconFrame = new android.widget.FrameLayout(this);
         iconFrame.addView(icon, new android.widget.FrameLayout.LayoutParams(dp(84), dp(84)));
         if (iconRes == R.drawable.ic_nav_messages) {
-            // Oranžová tečka na místě té, která byla dřív nakreslená v obrázku (střed ≈ 64 dp, 26 dp).
-            TextView badge = text("", 11, Color.WHITE, true);
+            // Při nepřečtených zprávách se ikona vymění za variantu s tečkou
+            // (ic_nav_messages_unread) a počet se vepíše přímo do tečky.
+            // Střed tečky v ikoně 84 dp je přibližně (64, 24) dp, průměr ≈ 14 dp.
+            homeMessagesIcon = icon;
+            TextView badge = text("", 11, Color.rgb(90, 55, 0), true);
             badge.setGravity(Gravity.CENTER);
-            badge.setMinWidth(dp(22));
-            badge.setPadding(dp(5), 0, dp(5), 0);
             badge.setIncludeFontPadding(false);
-            GradientDrawable dot = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{Color.rgb(250, 196, 92), Color.rgb(234, 150, 44)});
-            dot.setCornerRadius(dp(11));
-            badge.setBackground(dot);
-            badge.setElevation(dp(2));
+            badge.setPadding(0, 0, 0, 0);
+            badge.setMaxLines(1);
+            badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             badge.setVisibility(View.GONE);
             android.widget.FrameLayout.LayoutParams badgeParams =
-                    new android.widget.FrameLayout.LayoutParams(-2, dp(22), Gravity.TOP | Gravity.START);
-            badgeParams.leftMargin = dp(53);
+                    new android.widget.FrameLayout.LayoutParams(dp(18), dp(18), Gravity.TOP | Gravity.START);
+            badgeParams.leftMargin = dp(55);
             badgeParams.topMargin = dp(15);
             iconFrame.addView(badge, badgeParams);
             homeMessagesBadge = badge;
