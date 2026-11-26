@@ -16,12 +16,18 @@ Datum: 26. 11. 2026 · Větev: `release/1.0.1` (GitHub `rebelscorestudio/MojeZna
 2. **Odkaz na zásady ochrany osobních údajů v aplikaci** (Nastavení) – vyžaduje pravidlo Google Play User Data.
 3. versionCode 20 → **21**, versionName 1.0.0 → **1.0.1**.
 4. Zásady ochrany osobních údajů – viz bod 6.
+5. **Hledání škol**: zkratka (ZŠ, SPŠ) se už netvoří přes části názvu oddělené čárkou
+   („ZŠ“ falešně nacházelo „Gymnázium Zlín, Školní 1“). Ověřeny SPŠ, ZŠ, SOŠ a SOU, VOŠ; +5 testů.
+6. **Podepisování**: `signingConfigs.upload` čte `keystore.properties` (v .gitignore; šablona
+   `keystore.properties.example`, alias `mojeznamky`). `scripts/build-signed-aab.ps1` sestaví AAB,
+   ověří `jarsigner -verify` a porovná SHA-256 certifikátu s původním upload klíčem.
+7. Poznámky k vydání: `play/RELEASE_NOTES_1.0.1.md`; testování a demo účet: `play/TESTING_CS.md`.
 
 ## 3. Buildy a testy
 | Krok | Výsledek |
 |---|---|
 | Gradle sync + clean build | OK |
-| Unit testy (`test`) | **21/21 OK** (GradeAverage 5, NotificationDedupe 4, SchoolSearchMatcher 8, TimetableDigest 3, Example 1) |
+| Unit testy (`test`) | **26/26 OK** (GradeAverage 5, NotificationDedupe 4, SchoolSearchMatcher 13, TimetableDigest 3, Example 1) |
 | Android Lint (release) | 0 chyb (původně 1 – opraveno), 129 varování (hlavně SetTextI18n, ObsoleteSdkInt – nekritické) |
 | `bundleRelease` | OK → `releases/MojeZnamky-1.0.1-vc21-UNSIGNED.aab` (3,9 MB, SHA-256 `53b39948…18ace9`) |
 | Instalace / testy na emulátoru | **NEPROVEDENO** – emulátor nejde spustit: ve Windows není zapnutá HW virtualizace (WHPX) |
@@ -29,8 +35,14 @@ Datum: 26. 11. 2026 · Větev: `release/1.0.1` (GitHub `rebelscorestudio/MojeZna
 
 ## 4. Verze
 versionName **1.0.1**, versionCode **21**, package `cz.bakaprumery.app`.
-AAB **není podepsaný** – build nemá signing config a heslo k upload keystore nemám. Keystore
-(`C:\Users\venca\Music\MojeZnámky`) nebyl měněn ani přesunut.
+Nejvyšší známý versionCode v Play: 20 (ověřit v Play Console → App bundle explorer).
+Upload keystore `C:\Users\venca\Music\MojeZnámky`: PKCS12, 1 klíč `mojeznamky`, vytvořen 20. 10. 2026 – nezměněn.
+Certifikát AAB vc20 nahraného do Play: SHA-256
+`33:03:8A:27:A9:5B:B6:C4:66:EB:19:78:FA:FB:92:98:E7:9E:EC:CD:47:12:C8:A5:A9:83:FF:73:DB:9B:DD:C7`.
+**Podepsaný AAB zatím nevznikl** – potřebuje hesla v `keystore.properties` (zadává člověk);
+pak `scripts/build-signed-aab.ps1` vše ověří. Nový klíč nebyl vytvořen.
+Závislosti (appcompat 1.6.1, material 1.10.0…) jsou starší, ale funkční; bez testu na zařízení je
+záměrně neaktualizuji.
 
 ## 5. Zabezpečení (audit kódu)
 - Tokeny, uživatelské jméno, profil, cache známek/rozvrhu/zpráv, data widgetu: AES-256-GCM, klíč v Android Keystore.
