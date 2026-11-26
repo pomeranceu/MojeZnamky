@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -23,17 +24,49 @@ import javax.crypto.spec.GCMParameterSpec;
 /**
  * Šifrované úložiště citlivých řetězců aplikace.
  * Klíč je uložen v Android Keystore a hodnoty jsou šifrovány AES-256-GCM.
+ *
+ * Každý soubor SharedPreferences (každý účet, demo režim, seznam účtů) má vlastní klíč
+ * Android Keystore a vlastní AAD. Data jednoho účtu tak nejdou dešifrovat klíčem jiného
+ * a odhlášení jednoho účtu (smazání jeho klíče) neovlivní ostatní.
+ * Neregistrovaný soubor používá původní klíč a AAD souboru „baka_preferences“ (verze ≤ 1.0.1).
  */
 final class SecurePreferences {
     private static final String TAG = "BakaSecurePrefs";
-    private static final String KEY_ALIAS = "BakaPrumerySecureDataKeyV1";
     private static final String PREFIX = "enc:v1:";
-    private static final String PREFS_NAME = "baka_preferences";
     private static final int IV_LENGTH = 12;
     private static final int TAG_LENGTH_BITS = 128;
     private static final Object KEY_LOCK = new Object();
 
+    private static final class Spec {
+        final String prefsName;
+        final String keyAlias;
+        Spec(String prefsName, String keyAlias) {
+            this.prefsName = prefsName;
+            this.keyAlias = keyAlias;
+        }
+    }
+
+    private static final Spec LEGACY = new Spec(
+            AccountRegistry.LEGACY_PREFS, AccountRegistry.LEGACY_DATA_ALIAS);
+    // Android vrací pro daný soubor v rámci procesu vždy stejnou instanci SharedPreferences.
+    private static final Map<SharedPreferences, Spec> SPECS = new IdentityHashMap<>();
+
     private SecurePreferences() { }
+
+    /** Přiřadí souboru vlastní klíč Android Keystore (alias) a AAD podle názvu souboru. */
+    static void register(SharedPreferences prefs, String prefsName, String keyAlias) {
+        if (prefs == null || prefsName == null || keyAlias == null || keyAlias.isEmpty()) return;
+        synchronized (SPECS) {
+            SPECS.put(prefs, new Spec(prefsName, keyAlias));
+        }
+    }
+
+    private static Spec spec(SharedPreferences prefs) {
+        synchronized (SPECS) {
+            Spec spec = SPECS.get(prefs);
+            return spec == null ? LEGACY : spec;
+        }
+    }
 
     /** Načte hodnotu a při prvním čtení automaticky zašifruje starý prostý text. */
     static String getString(Context context, SharedPreferences prefs,
@@ -51,7 +84,7 @@ final class SecurePreferences {
         if (stored == null) return defaultValue;
         if (stored.startsWith(PREFIX)) {
             try {
-                return decrypt(context, key, stored.substring(PREFIX.length()));
+                return decrypt(spec(prefs), key, stored.substring(PREFIX.length()));
             } catch (Exception e) {
                 // Ciphertext ponecháme. Může jít o dočasně nedostupný/obnovený
                 // Android Keystore nebo o poškození úložiště; nesmíme data smazat.
@@ -74,7 +107,7 @@ final class SecurePreferences {
         try {
             String stored = prefs.getString(key, null);
             if (stored == null || !stored.startsWith(PREFIX)) return true;
-            decrypt(context, key, stored.substring(PREFIX.length()));
+            decrypt(spec(prefs), key, stored.substring(PREFIX.length()));
             return true;
         } catch (Exception e) {
             Log.e(TAG, "Kontrola čitelnosti citlivé položky selhala: " + key, e);
@@ -95,9 +128,9 @@ final class SecurePreferences {
             if (previous != null && previous.startsWith(PREFIX)) {
                 // Pokud stávající ciphertext nelze dešifrovat, nepřepisujeme ho
                 // novým ciphertextem pod nově vygenerovaným klíčem.
-                decrypt(context, key, previous.substring(PREFIX.length()));
+                decrypt(spec(prefs), key, previous.substring(PREFIX.length()));
             }
-            String encrypted = PREFIX + encrypt(context, key, value);
+            String encrypted = PREFIX + encrypt(spec(prefs), key, value);
             prefs.edit().putString(key, encrypted).apply();
             return true;
         } catch (Exception e) {
@@ -167,13 +200,19 @@ final class SecurePreferences {
         return false;
     }
 
-    /** Zneplatní šifrovací klíč účtu po odhlášení nebo změně školy. */
-    static void deleteKey() {
+    /** Zneplatní šifrovací klíč daného účtu (souboru) po odhlášení; ostatní účty se nemění. */
+    static void deleteKey(SharedPreferences prefs) {
+        deleteKeyAlias(spec(prefs).keyAlias);
+    }
+
+    /** Odstraní klíč Android Keystore s daným aliasem (data nebo obnovovací token účtu). */
+    static void deleteKeyAlias(String alias) {
+        if (alias == null || alias.isEmpty()) return;
         synchronized (KEY_LOCK) {
             try {
                 KeyStore store = KeyStore.getInstance("AndroidKeyStore");
                 store.load(null);
-                if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS);
+                if (store.containsAlias(alias)) store.deleteEntry(alias);
             } catch (Exception e) {
                 Log.w(TAG, "Šifrovací klíč lokálních dat se nepodařilo odstranit.", e);
             }
@@ -198,12 +237,12 @@ final class SecurePreferences {
                 || key.startsWith("notif_last_");
     }
 
-    private static String encrypt(Context context, String preferenceKey, String value)
+    private static String encrypt(Spec spec, String preferenceKey, String value)
             throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         // Android Keystore vytvoří nový náhodný IV pro každou hodnotu.
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey());
-        cipher.updateAAD(aad(preferenceKey));
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(spec.keyAlias));
+        cipher.updateAAD(aad(spec, preferenceKey));
         byte[] ciphertext = cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
         byte[] iv = cipher.getIV();
         if (iv == null || iv.length != IV_LENGTH) {
@@ -215,7 +254,7 @@ final class SecurePreferences {
         return Base64.encodeToString(payload, Base64.NO_WRAP);
     }
 
-    private static String decrypt(Context context, String preferenceKey, String encoded)
+    private static String decrypt(Spec spec, String preferenceKey, String encoded)
             throws Exception {
         byte[] payload = Base64.decode(encoded, Base64.NO_WRAP);
         if (payload.length < IV_LENGTH + 16) {
@@ -224,36 +263,38 @@ final class SecurePreferences {
         byte[] iv = Arrays.copyOfRange(payload, 0, IV_LENGTH);
         byte[] ciphertext = Arrays.copyOfRange(payload, IV_LENGTH, payload.length);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), new GCMParameterSpec(TAG_LENGTH_BITS, iv));
-        cipher.updateAAD(aad(preferenceKey));
+        cipher.init(Cipher.DECRYPT_MODE, getExistingKey(spec.keyAlias), new GCMParameterSpec(TAG_LENGTH_BITS, iv));
+        cipher.updateAAD(aad(spec, preferenceKey));
         return new String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8);
     }
 
-    private static byte[] aad(String preferenceKey) {
-        return (PREFS_NAME + ":" + preferenceKey).getBytes(StandardCharsets.UTF_8);
+    private static byte[] aad(Spec spec, String preferenceKey) {
+        return (spec.prefsName + ":" + preferenceKey).getBytes(StandardCharsets.UTF_8);
     }
 
-    private static SecretKey getExistingKey() throws Exception {
+    /** Existující klíč s daným aliasem; nikdy ho nevytváří (chybějící klíč = nečitelná data). */
+    static SecretKey getExistingKey(String alias) throws Exception {
         synchronized (KEY_LOCK) {
             KeyStore store = KeyStore.getInstance("AndroidKeyStore");
             store.load(null);
-            java.security.Key existing = store.getKey(KEY_ALIAS, null);
+            java.security.Key existing = store.getKey(alias, null);
             if (existing instanceof SecretKey) return (SecretKey) existing;
             throw new SecurityException("Šifrovací klíč lokálních dat není dostupný.");
         }
     }
 
-    private static SecretKey getOrCreateKey() throws Exception {
+    /** Klíč AES-256-GCM v Android Keystore s daným aliasem; vytvoří ho, pokud chybí. */
+    static SecretKey getOrCreateKey(String alias) throws Exception {
         synchronized (KEY_LOCK) {
             KeyStore store = KeyStore.getInstance("AndroidKeyStore");
             store.load(null);
-            java.security.Key existing = store.getKey(KEY_ALIAS, null);
+            java.security.Key existing = store.getKey(alias, null);
             if (existing instanceof SecretKey) return (SecretKey) existing;
 
             KeyGenerator generator = KeyGenerator.getInstance(
                     KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
             generator.init(new KeyGenParameterSpec.Builder(
-                    KEY_ALIAS,
+                    alias,
                     KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                     .setKeySize(256)
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM)

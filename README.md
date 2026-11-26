@@ -39,6 +39,17 @@ Aplikace komunikuje přímo se serverem školy přes HTTPS. Nemá žádný vlast
 - Na ploše ukazuje posledních 5 oznámení (známky, změny rozvrhu, zprávy).
 - Klepnutí na řádek otevře příslušné místo v aplikaci.
 
+**Více účtů**
+- Nastavení → Změnit účet: seznam účtů se stavem přihlášení a označením aktivního účtu.
+- „+ Přidat účet“ přidá další účet (i z jiné školy) bez odhlášení ostatních.
+- Přepnutí bez nového přihlašování; každý účet má vlastní známky, rozvrh, absenci, zprávy i nastavení.
+- Odebrání účtu s potvrzením; ostatní účty zůstanou. Vypršelé přihlášení nabídne nové přihlášení jen pro daný účet.
+
+**Demo režim**
+- „Vyzkoušet aplikaci bez přihlášení“ na přihlašovací obrazovce – všechny funkce na smyšlených datech.
+- Jasně označený (DEMO), bez sítě ke školnímu serveru, s možností „Obnovit demo data“.
+- Postup pro kontrolu Google Play: [play/DEMO_MODE_REVIEW_GUIDE_CS.md](play/DEMO_MODE_REVIEW_GUIDE_CS.md).
+
 **Další**
 - Vyhledání školy podle názvu, města nebo zkratky (katalog sluzby.bakalari.cz), případně vlastní adresa serveru.
 - Světlý a tmavý režim.
@@ -47,6 +58,9 @@ Aplikace komunikuje přímo se serverem školy přes HTTPS. Nemá žádný vlast
 
 - Heslo se neukládá. Po přihlášení zůstane jen obnovovací token, šifrovaný klíčem v Android Keystore (AES-GCM).
 - Data uložená v aplikaci (známky, rozvrh, zprávy, historie oznámení, widget) jsou šifrovaná. Po odhlášení se smažou.
+- Každý účet má vlastní úložiště a vlastní klíče Android Keystore (data i token); seznam účtů je také šifrovaný.
+  Data jednoho účtu nejdou dešifrovat klíčem jiného a odebrání účtu smaže jen jeho data a klíče.
+- Kontrola oznámení na pozadí běží jen pro aktivní účet; po přepnutí se oznámení předchozího účtu nezobrazí.
 - Záloha aplikace je vypnutá (`allowBackup="false"`) a nešifrovaný provoz je zakázaný.
 
 Podrobnosti najdeš v [SECURITY_NOTES.md](SECURITY_NOTES.md) a [DATA_SAFETY_REVIEW.md](DATA_SAFETY_REVIEW.md).
@@ -73,9 +87,9 @@ Pokud Gradle nenajde Android SDK, nastav `ANDROID_HOME` nebo `sdk.dir` v `local.
 |---|---|
 | applicationId | `cz.bakaprumery.app` |
 | minSdk / targetSdk | 26 (Android 8.0) / 37 |
-| Verze | 1.0.0 (versionCode 20) |
+| Verze | 1.0.2 (versionCode 22) |
 
-Podepsané vydání pro Google Play popisuje [RELEASE_SIGNING_GUIDE_CS.md](RELEASE_SIGNING_GUIDE_CS.md). Podepisovací klíč do repozitáře nepatří (`*.jks` a `*.keystore` jsou v `.gitignore`).
+Podepsaný AAB vytvoří a ověří `scripts/sign-release.ps1` (hesla zadáš v okně skriptu; viz také [RELEASE_SIGNING_GUIDE_CS.md](RELEASE_SIGNING_GUIDE_CS.md)). Podepisovací klíč do repozitáře nepatří (`*.jks` a `*.keystore` jsou v `.gitignore`).
 
 ## Struktura
 
@@ -88,7 +102,10 @@ app/src/main/java/cz/bakaprumery/app/
   GradeAverage.java              výpočet váženého průměru
   TimetableDigest.java           změny v rozvrhu pro oznámení
   TimetablePdfExporter.java      export rozvrhu do PDF/JPG
-  SecurePreferences.java         šifrované úložiště
+  SecurePreferences.java         šifrované úložiště (klíč a AAD podle účtu)
+  AccountRegistry.java           seznam účtů – čistá logika (identita, izolace, migrace)
+  AccountStore.java              šifrovaný seznam účtů, úložiště a token aktivního účtu
+  DemoBackend.java               lokální ukázkový server pro demo režim
   SchoolSearchMatcher.java       vyhledávání škol
 ```
 

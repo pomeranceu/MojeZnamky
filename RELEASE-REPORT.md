@@ -1,6 +1,47 @@
-# RELEASE REPORT – Moje Známky 1.0.1 (versionCode 21)
+# RELEASE REPORT – Moje Známky 1.0.1 (versionCode 21) a připravovaná 1.0.2 (versionCode 22)
 
-Datum: 26. 11. 2026 · Větev: `release/1.0.1` (GitHub `rebelscorestudio/MojeZnamky`, private)
+Datum: 26. 11. 2026 · Větve: `release/1.0.1`, `feature/1.0.2-demo-multiaccount` (GitHub `rebelscorestudio/MojeZnamky`, private)
+
+## 0. Verze 1.0.2 – demo režim a více účtů (větev `feature/1.0.2-demo-multiaccount`)
+Stav: **zdrojový kód hotový a otestovaný na úrovni unit testů, buildu a lintu; podepsaný AAB nevznikl**
+(čeká na pokyn provozovatele). Vydání 1.0.1 v uzavřeném testu (koncept) zůstává beze změny.
+
+**Implementováno**
+- Demo režim: „Vyzkoušet aplikaci bez přihlášení“ na přihlašovací obrazovce; lokální ukázkový server
+  `DemoBackend` ve formátu API Bakalářů v3 → všechny obrazovky běží na skutečném kódu. Označení DEMO
+  v záhlaví i na hlavní stránce, „Obnovit demo data“, „Ukončit demo režim“, trvá i po restartu.
+- Více účtů: Nastavení → „Změnit účet“ (seznam, stav přihlášení, AKTIVNÍ/DEMO, „+ Přidat účet“,
+  „Odebrat“ s potvrzením). Přepnutí bez nového přihlašování.
+- Zabezpečení relací: účet = SHA-256(server + jméno); vlastní SharedPreferences, vlastní klíč Keystore
+  pro data i token; šifrovaný seznam účtů; hesla se neukládají; tokeny ani hesla se nelogují.
+- Neplatná relace (HTTP 400/401 při obnově tokenu): účet se označí, nabídne se nové přihlášení jen pro něj.
+- Pozadí: kontrola oznámení jen pro aktivní účet a zafixovaná na něj; po přepnutí se oznámení jiného
+  účtu nezobrazí; přepnutí ruší oznámení, plán kontrol a cookies WebView; widget čte aktivní účet.
+- Migrace: účet z verze ≤ 1.0.1 si ponechá `baka_preferences` a původní klíče (uživatel zůstane přihlášen).
+- Verze: versionCode **22**, versionName **1.0.2**.
+
+**Výsledky (26. 11. 2026)**
+| Kontrola | Výsledek |
+|---|---|
+| Clean build (debug) | OK |
+| Unit testy | **57/57 OK** (nové: AccountRegistry 15, DemoBackend 14, SessionError 2) |
+| Android Lint (release) | 0 chyb; v nových souborech jen 2 varování ApplySharedPref (záměrný `commit()`) |
+| Instrumentované testy (`AccountStoreInstrumentedTest`, 7 testů: Keystore, migrace 1.0.1, izolace, odebrání, restart, šifrovaný seznam) | **zkompilovány, NESPUŠTĚNY** – chybí zařízení/emulátor |
+| Ruční test UI na zařízení | **NEPROVEDEN** – emulátor nejde spustit (vypnutá HW virtualizace) |
+
+**Co ještě ověřit na zařízení před vydáním 1.0.2**
+1. Aktualizace z 1.0.1 → 1.0.2 s přihlášeným účtem (zůstane přihlášen, data čitelná).
+2. Demo: všechny dlaždice, obnovení demo dat, restart v demu, přechod z dema na skutečný účet.
+3. Dva skutečné účty: přidání, přepínání, restart, odebrání, oznámení a widget po přepnutí.
+4. `./gradlew connectedDebugAndroidTest` (instrumentované testy).
+
+**Dopady na Google Play a dokumenty**
+- App access: místo demonstračního školního účtu lze uvést pokyny k demo režimu – text v
+  `play/DEMO_MODE_REVIEW_GUIDE_CS.md` (vyžaduje vydání 1.0.2 v kontrolovaném kanálu).
+- Data safety: beze změny kategorií (demo nic neposílá; více účtů = stejné typy dat).
+- Zásady ochrany soukromí: doporučeno doplnit větu o více účtech a demo režimu (návrh níže v bodě 6);
+  zatím nezveřejněno.
+- Poznámky k vydání: `play/RELEASE_NOTES_1.0.2.md` (351 znaků).
 
 ## 1. Stav zdrojového kódu
 - Zdroj pravdy: GitHub repozitář `MojeZnamky` (novější než lokální `AndroidStudioProjects\MojeZnamky`,
@@ -71,6 +112,10 @@ záměrně neaktualizuji.
   Riziko je nízké, protože RebelsCore data na svůj server nepřijímá (zpracování probíhá v zařízení),
   ale pokud by byl provozovatel považován za správce, anonymní označení **nemusí stačit**. Rozhodnutí je na
   provozovateli (případně právník). Google Play sám jméno v zásadách nevyžaduje, stačí kontakt.
+- **Pro verzi 1.0.2 doplnit do zásad (nezveřejněno, zveřejnit spolu s vydáním 1.0.2):**
+  „Aplikace umožňuje přihlásit více školních účtů. Údaje každého účtu se ukládají odděleně a šifrují
+  vlastním klíčem Android Keystore; odebrání účtu odstraní jen jeho lokální data. Demonstrační režim
+  pracuje pouze se smyšlenými daty uloženými v zařízení a nekomunikuje se školním serverem.“
 
 ## 7. Data Safety a deklarace (ověřeno v Play Console 26. 11. 2026)
 Všechny deklarace v Obsahu aplikace jsou vyplněné (karta „Vyžaduje pozornost“ je prázdná).

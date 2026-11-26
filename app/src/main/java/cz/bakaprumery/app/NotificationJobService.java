@@ -53,12 +53,10 @@ import javax.crypto.spec.GCMParameterSpec;
 public class NotificationJobService extends JobService {
     private static final String TAG = "MojeZnamkyNotifications";
 
-    private static final String PREFS_NAME = "baka_preferences";
     private static final String SERVER_KEY = "server_url";
     private static final String TOKEN_KEY = "refresh_token";
     private static final String USER_KEY = "username";
     private static final String ENABLED_KEY = "notifications_enabled";
-    private static final String KEY_ALIAS = "BakaPrumeryKey";
 
     // Hlavní běh je jednorázová úloha, kterou po každé kontrole znovu naplánujeme.
     // Periodická úloha slouží jen jako záloha, kdyby jednorázová úloha nebyla obnovena.
@@ -99,6 +97,26 @@ public class NotificationJobService extends JobService {
 
     private final AtomicBoolean stopRequested = new AtomicBoolean(false);
     private volatile Thread runningThread;
+    /** Účet, pro který běží aktuální kontrola – po přepnutí účtu se data nesmí promíchat. */
+    private volatile AccountRegistry.Account jobAccount;
+    private volatile SharedPreferences jobPrefsRef;
+
+    private SharedPreferences jobPrefs() {
+        SharedPreferences prefs = jobPrefsRef;
+        return prefs != null ? prefs : AccountStore.activePrefs(this);
+    }
+
+    private String jobTokenAlias() {
+        AccountRegistry.Account account = jobAccount;
+        return account == null ? AccountRegistry.LEGACY_TOKEN_ALIAS : account.tokenKeyAlias;
+    }
+
+    /** Oznámení zobrazíme jen tehdy, když je kontrolovaný účet stále aktivní. */
+    private boolean jobAccountStillActive() {
+        AccountRegistry.Account checked = jobAccount;
+        AccountRegistry.Account active = AccountStore.active(this);
+        return checked != null && active != null && !active.isDemo() && checked.id.equals(active.id);
+    }
 
     /**
      * Zajistí pravidelnou kontrolu po otevření aplikace. Nevyvolává opakovanou
@@ -107,7 +125,7 @@ public class NotificationJobService extends JobService {
     public static void ensureScheduled(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
 
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        SharedPreferences prefs = AccountStore.activePrefs(context);
         if (!prefs.getBoolean(ENABLED_KEY, false)
                 || empty(prefs.getString(TOKEN_KEY, null))) {
             cancel(context);
@@ -138,7 +156,7 @@ public class NotificationJobService extends JobService {
             return false;
         }
 
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        SharedPreferences prefs = AccountStore.activePrefs(context);
         if (!prefs.getBoolean(ENABLED_KEY, false)) {
             lastScheduleError = "Upozornění jsou v aplikaci vypnutá.";
             return false;
@@ -257,7 +275,7 @@ public class NotificationJobService extends JobService {
 
     /** Budík kontroly: spustí okamžitou kontrolu a naplánuje další budík. */
     static void onAlarm(Context context) {
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        SharedPreferences prefs = AccountStore.activePrefs(context);
         if (!prefs.getBoolean(ENABLED_KEY, false) || empty(prefs.getString(TOKEN_KEY, null))) {
             cancel(context);
             return;
@@ -356,7 +374,7 @@ public class NotificationJobService extends JobService {
 
     /** Stav kontrol bez ukládání obsahu zpráv, známek nebo přihlašovacích údajů. */
     public static String getDiagnostics(Context context) {
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        SharedPreferences prefs = AccountStore.activePrefs(context);
         long attempt = prefs.getLong(LAST_ATTEMPT_KEY, 0L);
         long success = prefs.getLong(LAST_SUCCESS_KEY, 0L);
         long boardSuccess = prefs.getLong(LAST_BOARD_SUCCESS_KEY, 0L);
@@ -483,6 +501,15 @@ public class NotificationJobService extends JobService {
         }
         stopRequested.set(false);
 
+        AccountRegistry.Account account = AccountStore.active(this);
+        if (account == null || account.isDemo()) {
+            // Demo režim ani stav bez účtu nikdy nekontroluje školní server.
+            CHECK_IN_PROGRESS.set(false);
+            return false;
+        }
+        jobAccount = account;
+        jobPrefsRef = AccountStore.prefs(this, account);
+
         Thread thread = new Thread(() -> {
             boolean retry = false;
             try {
@@ -494,7 +521,7 @@ public class NotificationJobService extends JobService {
                 CHECK_IN_PROGRESS.set(false);
                 if (!stopRequested.get()) {
                     jobFinished(params, retry);
-                    SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                    SharedPreferences prefs = jobPrefs();
                     if (prefs.getBoolean(ENABLED_KEY, false)
                             && !empty(prefs.getString(TOKEN_KEY, null))) {
                         JobScheduler scheduler = (JobScheduler) getSystemService(JOB_SCHEDULER_SERVICE);
@@ -532,7 +559,7 @@ public class NotificationJobService extends JobService {
     }
 
     private void runNotificationCheck(int jobId) throws Exception {
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        SharedPreferences prefs = jobPrefs();
         if (!prefs.getBoolean(ENABLED_KEY, false)) return;
 
         long attemptTime = System.currentTimeMillis();
@@ -722,57 +749,36 @@ public class NotificationJobService extends JobService {
 
     private String obtainAccessToken(SharedPreferences prefs, String server) throws Exception {
         synchronized (MainActivity.AUTH_TOKEN_LOCK) {
-            String encrypted = prefs.getString(TOKEN_KEY, null);
-            String refreshToken = decryptToken(encrypted);
+            String refreshToken = AccountStore.readToken(prefs, jobTokenAlias());
             if (empty(refreshToken)) throw new Exception("Přihlášení do Bakalářů chybí.");
 
             String body = "client_id=ANDR&grant_type=refresh_token&refresh_token="
                     + encode(refreshToken);
-            JSONObject auth = requestJson("POST", server + "/api/login", null, body);
+            JSONObject auth;
+            try {
+                auth = requestJson("POST", server + "/api/login", null, body);
+            } catch (Exception e) {
+                if (AccountStore.isInvalidSessionError(e)) {
+                    // Relace vypršela: účet vyžaduje nové přihlášení, další kontroly nemají smysl.
+                    prefs.edit().putBoolean(AccountStore.SESSION_INVALID_KEY, true).apply();
+                }
+                throw e;
+            }
             String access = auth.optString("access_token", "");
             String newRefresh = auth.optString("refresh_token", refreshToken);
             if (empty(access)) throw new Exception("Bakaláři nevrátili přístupový token.");
 
             if (!empty(newRefresh) && !newRefresh.equals(refreshToken)) {
-                if (!prefs.edit().putString(TOKEN_KEY, encryptToken(newRefresh)).commit()) {
-                    throw new java.io.IOException("Nový obnovovací token se nepodařilo uložit.");
-                }
+                AccountStore.writeToken(prefs, jobTokenAlias(), newRefresh);
             }
             return access;
         }
     }
 
-    private String decryptToken(String stored) throws Exception {
-        if (empty(stored)) return null;
-        String[] parts = stored.split(":", 2);
-        if (parts.length != 2) throw new Exception("Neplatný uložený token.");
-        byte[] iv = Base64.decode(parts[0], Base64.NO_WRAP);
-        byte[] encrypted = Base64.decode(parts[1], Base64.NO_WRAP);
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, getTokenKey(), new GCMParameterSpec(128, iv));
-        return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
-    }
-
-    private String encryptToken(String token) throws Exception {
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, getTokenKey());
-        byte[] encrypted = cipher.doFinal(token.getBytes(StandardCharsets.UTF_8));
-        return Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP) + ":"
-                + Base64.encodeToString(encrypted, Base64.NO_WRAP);
-    }
-
-    private SecretKey getTokenKey() throws Exception {
-        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-        store.load(null);
-        java.security.Key key = store.getKey(KEY_ALIAS, null);
-        if (!(key instanceof SecretKey)) throw new Exception("Klíč uloženého přihlášení není dostupný.");
-        return (SecretKey) key;
-    }
-
     private JSONObject requestJson(String method, String address, String token, String body)
             throws Exception {
         URL url = new URL(address);
-        URL configuredServer = new URL(getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        URL configuredServer = new URL(jobPrefs()
                 .getString(SERVER_KEY, "https://znamky.panska.cz"));
         int requestedPort = url.getPort() < 0 ? 443 : url.getPort();
         int configuredPort = configuredServer.getPort() < 0 ? 443 : configuredServer.getPort();
@@ -970,6 +976,7 @@ public class NotificationJobService extends JobService {
     private static final int MAX_SINGLE_NOTIFICATIONS = 6;
 
     private boolean postGradesNotification(List<NoticeItem> fresh) {
+        if (!jobAccountStillActive()) return false;
         // K popisu známky přidáme změnu průměru předmětu, např. „průměr 1,80 → 2,10“.
         Set<String> freshKeys = new java.util.HashSet<>(keysOf(fresh));
         ArrayList<NoticeItem> withAverage = new ArrayList<>();
@@ -983,6 +990,7 @@ public class NotificationJobService extends JobService {
     }
 
     private boolean postMessagesNotification(List<NoticeItem> fresh) {
+        if (!jobAccountStillActive()) return false;
         return postItemNotifications(fresh, CHANNEL_MESSAGES, MESSAGE_NOTIFICATION_ID, "Nové zprávy");
     }
 
@@ -994,6 +1002,10 @@ public class NotificationJobService extends JobService {
     @SuppressLint("MissingPermission")
     private boolean postItemNotifications(List<NoticeItem> fresh, String channelId,
                                           int summaryId, String pluralTitle) {
+        if (!jobAccountStillActive()) {
+            Log.i(TAG, "Účet se během kontroly přepnul; oznámení jiného účtu nezobrazím.");
+            return false;
+        }
         if (!notificationsAllowed()) {
             Log.i(TAG, "Oznámení Androidu nejsou povolena; položky zůstávají neoznámené.");
             return false;
@@ -1129,7 +1141,7 @@ public class NotificationJobService extends JobService {
     }
 
     private boolean notificationsAllowed() {
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        SharedPreferences prefs = jobPrefs();
         return notificationUnavailableReason(this, prefs) == null;
     }
 

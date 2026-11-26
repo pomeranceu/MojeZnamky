@@ -90,7 +90,6 @@ public class MainActivity extends AppCompatActivity {
     private static final String PRIVACY_POLICY_URL =
             "https://rebelscorestudio.github.io/moje-znamky-privacy/";
 
-    private static final String PREFS = "baka_preferences";
     private static final String SERVER_KEY = "server_url";
     private static final String SCHOOL_NAME_KEY = "school_display_name";
     private static final String TOKEN_KEY = "refresh_token";
@@ -107,7 +106,6 @@ public class MainActivity extends AppCompatActivity {
     /** Datum yyyy-MM-dd změny v rozvrhu – rozvrh se otevře na jejím týdnu. */
     static final String EXTRA_OPEN_DATE = "cz.bakaprumery.app.OPEN_DATE";
     private static final String TIMETABLE_CACHE_PREFIX = "timetable_cache_";
-    private static final String KEY_ALIAS = "BakaPrumeryKey";
 
     // Jedna pomalá síťová operace nesmí zablokovat načítání všech ostatních stránek.
     private final ExecutorService executor =
@@ -132,6 +130,12 @@ public class MainActivity extends AppCompatActivity {
     private final ArrayList<Subject> subjects = new ArrayList<>();
 
     private SharedPreferences prefs;
+    /** Aktivní účet (null = žádný přihlášený účet). Demo režim je speciální položka. */
+    private AccountRegistry.Account account;
+    private boolean demoMode;
+    private DemoBackend demoBackend;
+    private String tokenKeyAlias = AccountRegistry.LEGACY_TOKEN_ALIAS;
+    private boolean reloginPromptShown;
     private ScrollView scroll;
     private LinearLayout content;
     private LinearLayout subjectList;
@@ -235,6 +239,9 @@ public class MainActivity extends AppCompatActivity {
     private static final String ABSENCE_PREDICTION_SELECTED_SUBJECT_KEY = "absence_prediction_selected_subject";
     private static final String LAST_SEEN_APP_VERSION_KEY = "last_seen_app_version_code";
     private static final String LAST_APP_UPDATE_TIME_KEY = "last_app_update_time_ms";
+    /** Stav aplikace společný pro všechny účty (např. zobrazení poznámek k aktualizaci). */
+    private static final String APP_STATE_PREFS = "mz_app_state";
+    private static final String DEMO_STATE_KEY = "demo_backend_state";
     private static final long AUTO_REFRESH_INTERVAL_MS = 30_000L;
 
     private final Handler autoRefreshHandler =
@@ -331,7 +338,14 @@ public class MainActivity extends AppCompatActivity {
             activePage = "home";
         }
 
-        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        // Účet verze ≤ 1.0.1 se zapíše do seznamu účtů (bez kopírování dat); pak se otevře
+        // izolované úložiště aktivního účtu s jeho vlastním šifrovacím klíčem.
+        AccountStore.ensureMigrated(this);
+        account = AccountStore.active(this);
+        demoMode = account != null && account.isDemo();
+        prefs = AccountStore.prefs(this, account);
+        tokenKeyAlias = account == null ? AccountRegistry.LEGACY_TOKEN_ALIAS : account.tokenKeyAlias;
+        if (demoMode) prepareDemoMode();
         // Migraci dokončíme před spuštěním síťových úloh, aby se nespustila souběžně
         // s odhlášením a odstraněním klíče Android Keystore.
         SecurePreferences.migrateLegacyData(this, prefs);
@@ -382,13 +396,20 @@ public class MainActivity extends AppCompatActivity {
             showMessage("Načti své známky z Bakalářů.");
         }
 
-        refreshToken = loadToken();
+        refreshToken = demoMode ? DemoBackend.REFRESH_TOKEN : loadToken();
 
         if (refreshToken == null || refreshToken.isEmpty()) {
             NotificationJobService.cancel(this);
-            showLoginDialog(null);
+            showLoginDialog(account != null && !demoMode
+                    ? "Přihlášení k tomuto účtu chybí nebo není čitelné. Přihlas se znovu." : null,
+                    account != null && !demoMode ? account : null);
         } else {
-            NotificationJobService.ensureScheduled(this);
+            if (demoMode) {
+                NotificationJobService.cancel(this);
+            } else if (prefs.getBoolean(AccountStore.SESSION_INVALID_KEY, false)) {
+                promptReloginOnce();
+            }
+            if (!demoMode) NotificationJobService.ensureScheduled(this);
             // Profil určí typ účtu a dostupná oprávnění (např. rodičovské omluvenky).
             refreshAccountProfile();
             // Známky obnovíme hned při každém spuštění; následně vrátíme otevřenou stránku.
@@ -407,6 +428,15 @@ public class MainActivity extends AppCompatActivity {
 
     private void checkForAppUpdateNotes() {
         if (prefs == null) return;
+        // Stav poznámek je společný pro všechny účty; přidání účtu je nesmí znovu zobrazit.
+        SharedPreferences appState = getSharedPreferences(APP_STATE_PREFS, MODE_PRIVATE);
+        SharedPreferences legacyState = AccountStore.legacyPrefs(this);
+        if (!appState.contains(LAST_APP_UPDATE_TIME_KEY) && legacyState.contains(LAST_APP_UPDATE_TIME_KEY)) {
+            appState.edit()
+                    .putLong(LAST_APP_UPDATE_TIME_KEY, legacyState.getLong(LAST_APP_UPDATE_TIME_KEY, 0L))
+                    .putLong(LAST_SEEN_APP_VERSION_KEY, legacyState.getLong(LAST_SEEN_APP_VERSION_KEY, 0L))
+                    .apply();
+        }
 
         try {
             android.content.pm.PackageInfo info =
@@ -417,8 +447,8 @@ public class MainActivity extends AppCompatActivity {
             String versionName = info.versionName == null ? "" : info.versionName;
 
             boolean isUpdatedInstall = info.lastUpdateTime > info.firstInstallTime + 1000L;
-            boolean hasPreviousUpdateTime = prefs.contains(LAST_APP_UPDATE_TIME_KEY);
-            long previousUpdateTime = prefs.getLong(LAST_APP_UPDATE_TIME_KEY, 0L);
+            boolean hasPreviousUpdateTime = appState.contains(LAST_APP_UPDATE_TIME_KEY);
+            long previousUpdateTime = appState.getLong(LAST_APP_UPDATE_TIME_KEY, 0L);
             boolean showNotes;
 
             if (!hasPreviousUpdateTime) {
@@ -433,7 +463,7 @@ public class MainActivity extends AppCompatActivity {
 
             // Uložíme čas aktualizace před dialogem, aby se poznámky po otočení
             // obrazovky nebo dalším spuštění stejné verze nezobrazily znovu.
-            prefs.edit()
+            appState.edit()
                     .putLong(LAST_SEEN_APP_VERSION_KEY, currentVersionCode)
                     .putLong(LAST_APP_UPDATE_TIME_KEY, info.lastUpdateTime)
                     .apply();
@@ -443,10 +473,11 @@ public class MainActivity extends AppCompatActivity {
             String title = "Co je nového" + (versionName.isEmpty() ? "" : " · " + versionName);
             // Nová základní verze: starší historie aktualizací byla uzavřena.
             // Nové změny a opravy se budou přidávat do tohoto textu při dalších vydáních.
-            String message = "Export rozvrhu na nástěnku\n"
-                    + "Vyber si stálý rozvrh, některý z následujících týdnů nebo konkrétní datum.\n\n"
-                    + "Rozvrh můžeš uložit jako PDF nebo JPG, barevně i černobíle, ve formátu A4 nebo A3. "
-                    + "Tlačítko Exportovat najdeš v horní řadě voleb rozvrhu.";
+            String message = "Více účtů\n"
+                    + "V Nastavení → Změnit účet můžeš přidat další účty Bakalářů (třeba sourozence "
+                    + "nebo jinou školu) a přepínat mezi nimi bez nového přihlašování.\n\n"
+                    + "Demo režim\n"
+                    + "Aplikaci si můžeš vyzkoušet i bez přihlášení na ukázkových datech.";
 
             // Prázdný seznam znamená pouze reset historie, nikoli prázdné vyskakovací okno.
             if (message.trim().isEmpty()) return;
@@ -692,6 +723,7 @@ public class MainActivity extends AppCompatActivity {
         };
 
         homeMessagesBadge = null;
+        if (demoMode) addDemoBanner();
         for (int i = 0; i < icons.length; i += 2) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -841,8 +873,16 @@ public class MainActivity extends AppCompatActivity {
         }
         // Název aplikace v horním řádku už nezobrazujeme.
         if (headerSubtitle != null) {
-            // INVISIBLE ponechá pružnou mezeru, takže ozubené kolečko zůstane vpravo.
-            headerSubtitle.setVisibility(View.INVISIBLE);
+            if (demoMode) {
+                // Demo režim musí být vždy jasně označený.
+                headerSubtitle.setText("DEMO");
+                headerSubtitle.setTextColor(accentColor);
+                headerSubtitle.setTypeface(null, Typeface.BOLD);
+                headerSubtitle.setVisibility(View.VISIBLE);
+            } else {
+                // INVISIBLE ponechá pružnou mezeru, takže ozubené kolečko zůstane vpravo.
+                headerSubtitle.setVisibility(View.INVISIBLE);
+            }
         }
         if (mainTitle != null && onHome) {
             mainTitle.setText("Menu");
@@ -1954,6 +1994,13 @@ public class MainActivity extends AppCompatActivity {
      */
     private void loadTimetableAttendanceOverlay(String mode, String date) {
         timetableAttendanceRequestGeneration++;
+        if (demoMode) {
+            // Docházka se čte z webové části školního serveru – v demo režimu ji nenačítáme.
+            timetableAttendanceData = null;
+            timetableAttendanceMode = mode == null ? "week" : mode;
+            timetableAttendanceDate = date == null ? "" : date;
+            return;
+        }
         android.util.Log.i("TimetableAttendance",
                 "Spouštím načtení docházky; webViewReady=" + timetableAttendanceWebViewReady
                         + ", webViewLoading=" + timetableAttendanceWebViewLoading
@@ -6069,22 +6116,55 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showLoginDialog(String error) {
+        showLoginDialog(error, null);
+    }
+
+    /**
+     * Přihlášení účtu Bakalářů.
+     * - bez aktivního účtu: první přihlášení (s možností demo režimu),
+     * - s aktivním účtem: přidání dalšího účtu – stávající účty se nemění ani neodhlašují,
+     * - reauth != null: nové přihlášení účtu, jehož relace vypršela.
+     * Heslo se odešle jen na zvolený školní server a nikam se neukládá.
+     */
+    private void showLoginDialog(String error, AccountRegistry.Account reauth) {
         setTimetableFullWidth(false);
-        StyledDialog d = makeStyledDialog("Přihlášení do Bakalářů");
+        final boolean adding = reauth == null && account != null;
+        StyledDialog d = makeStyledDialog(reauth != null ? "Přihlásit se znovu"
+                : adding ? "Přidat účet" : "Přihlášení do Bakalářů");
 
         if (error != null) {
             d.body.addView(text(error, 13, Color.RED, false));
         }
 
-        d.body.addView(text(
-                "Nejprve vyber město a školu. Školu můžeš hledat i jen podle části názvu.",
-                12, secondaryColor, false));
+        if (reauth != null) {
+            d.body.addView(text(
+                    "Zadej heslo k tomuto účtu. Ostatní účty zůstávají přihlášené.",
+                    12, secondaryColor, false));
+        } else if (adding) {
+            d.body.addView(text(
+                    "Nový účet se přidá k těm, které už máš. Mezi účty pak přepínáš v Nastavení → Změnit účet.",
+                    12, secondaryColor, false));
+        }
+        if (reauth == null) {
+            d.body.addView(text(
+                    "Nejprve vyber město a školu. Školu můžeš hledat i jen podle části názvu.",
+                    12, secondaryColor, false));
+        }
 
-        final String existingServer = prefs.contains(SERVER_KEY)
-                || (refreshToken != null && !refreshToken.trim().isEmpty())
-                ? baseUrl() : "";
-        final String existingSchoolName = prefs.getString(SCHOOL_NAME_KEY,
-                existingServer.isEmpty() ? "" : "Aktuálně nastavená škola");
+        final String existingServer;
+        final String existingSchoolName;
+        if (reauth != null) {
+            existingServer = reauth.server;
+            existingSchoolName = reauth.schoolName.isEmpty() ? "Školní server" : reauth.schoolName;
+        } else if (account == null) {
+            // První přihlášení: nabídneme dříve uloženou školu (např. po odhlášení ve verzi 1.0.1).
+            existingServer = prefs.contains(SERVER_KEY) ? baseUrl() : "";
+            existingSchoolName = prefs.getString(SCHOOL_NAME_KEY,
+                    existingServer.isEmpty() ? "" : "Dříve nastavená škola");
+        } else {
+            existingServer = "";
+            existingSchoolName = "";
+        }
         final String[] selectedServer = {existingServer};
         final String[] selectedSchool = {existingSchoolName};
 
@@ -6096,17 +6176,24 @@ public class MainActivity extends AppCompatActivity {
         selectedSchoolInfo.setPadding(0, dp(8), 0, dp(4));
         d.body.addView(selectedSchoolInfo);
 
-        TextView chooseSchool = actionText("Vyhledat školu podle města");
-        d.body.addView(chooseSchool);
-        chooseSchool.setOnClickListener(v -> showSchoolDirectoryPicker(
-                selectedServer[0], (schoolName, address) -> {
-                    selectedServer[0] = address;
-                    selectedSchool[0] = schoolName;
-                    selectedSchoolInfo.setText(schoolName + "\n" + address);
-                }));
+        if (reauth == null) {
+            TextView chooseSchool = actionText("Vyhledat školu podle města");
+            d.body.addView(chooseSchool);
+            chooseSchool.setOnClickListener(v -> showSchoolDirectoryPicker(
+                    selectedServer[0], (schoolName, address) -> {
+                        selectedServer[0] = address;
+                        selectedSchool[0] = schoolName;
+                        selectedSchoolInfo.setText(schoolName + "\n" + address);
+                    }));
+        }
 
         EditText user = input("Uživatelské jméno");
-        user.setText(SecurePreferences.getString(this, prefs, USER_KEY, ""));
+        if (reauth != null) {
+            user.setText(reauth.username);
+            user.setEnabled(reauth.username.isEmpty());
+        } else if (account == null) {
+            user.setText(SecurePreferences.getString(this, prefs, USER_KEY, ""));
+        }
         d.body.addView(user);
 
         EditText password = input("Heslo");
@@ -6118,6 +6205,20 @@ public class MainActivity extends AppCompatActivity {
         d.body.addView(text(
                 "Přihlašovací údaje zadávej pouze do aplikace. Adresa školy se vybírá z veřejného katalogu Bakalářů; případně ji můžeš zadat ručně.",
                 12, secondaryColor, false));
+
+        if (reauth == null && !demoMode) {
+            TextView tryDemo = actionText("Vyzkoušet aplikaci bez přihlášení");
+            tryDemo.setContentDescription("Vyzkoušet aplikaci bez přihlášení – demo režim s ukázkovými daty");
+            LinearLayout.LayoutParams demoParams = new LinearLayout.LayoutParams(-2, -2);
+            demoParams.topMargin = dp(12);
+            d.body.addView(tryDemo, demoParams);
+            d.body.addView(text("Demo režim ukáže všechny funkce na smyšlených datech. "
+                    + "Nic se nepřihlašuje ani neodesílá.", 12, secondaryColor, false));
+            tryDemo.setOnClickListener(v -> {
+                d.dialog.dismiss();
+                enterDemoMode();
+            });
+        }
 
         dialogAction(d, "Zrušit", false, d.dialog::dismiss);
 
@@ -6148,80 +6249,33 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
 
-            if (!address.equals(baseUrl())) {
-                NotificationJobService.cancel(this);
-                if (!SecurePreferences.clearAccountData(prefs)) {
-                    NotificationJobService.ensureScheduled(this);
-                    Toast.makeText(this,
-                            "Lokální data se nepodařilo bezpečně odstranit. Změna školy nebyla provedena.",
-                            Toast.LENGTH_LONG).show();
-                    return;
-                }
-                SecurePreferences.deleteKey();
-                clearWebSessionData();
-                clearInMemoryAccountData();
-                deleteTokenKey();
-                refreshToken = null;
-            }
-
-            // Ulož adresu i v případě, že odpovídá dřívější výchozí adrese.
-            prefs.edit()
-                    .putString(SERVER_KEY, address)
-                    .putString(SCHOOL_NAME_KEY,
-                            selectedSchool[0] == null || selectedSchool[0].trim().isEmpty()
-                                    ? "Vlastní server" : selectedSchool[0])
-                    .apply();
-
+            final String schoolName = selectedSchool[0] == null || selectedSchool[0].trim().isEmpty()
+                    ? "Vlastní server" : selectedSchool[0].trim();
             submit[0].setEnabled(false);
             submit[0].setText("Přihlašuji…");
 
             executor.execute(() -> {
                 try {
-                    JSONObject auth = requestToken(
+                    JSONObject auth = requestTokenFor(address,
                             "grant_type=password&username="
                                     + enc(username)
                                     + "&password=" + enc(pass));
 
                     String access = auth.optString("access_token", "");
                     String token = auth.optString("refresh_token", "");
-
-                    if (access.isEmpty()) {
-                        throw new Exception(
-                                "Server nevrátil přístupový token.");
+                    if (access.isEmpty() || token.isEmpty()) {
+                        throw new Exception("Server nevrátil přihlašovací token.");
                     }
 
-                    if (!token.isEmpty()) {
-                        refreshToken = token;
-                        saveToken(token);
-                    }
-
-                    SecurePreferences.putString(MainActivity.this, prefs, USER_KEY, username);
-
-                    JSONObject profile = null;
-                    try {
-                        profile = requestJson(
-                                "GET", baseUrl() + "/api/3/user", access, null);
-                    } catch (Exception profileError) {
-                        android.util.Log.w("AccountProfile",
-                                "Profil uživatele se po přihlášení nepodařilo načíst.", profileError);
-                    }
-
-                    JSONObject marks = requestJson(
-                            "GET", baseUrl() + "/api/3/marks",
-                            access, null);
-
-                    cacheAndDisplay(marks);
-                    final JSONObject profileResult = profile;
+                    final AccountRegistry.Account saved = saveLoggedInAccount(
+                            address, username, schoolName, token);
 
                     runOnUiThread(() -> {
-                        if (profileResult != null) applyAccountProfile(profileResult, true);
                         d.dialog.dismiss();
-                        startAutoRefresh();
-                        NotificationJobService.ensureScheduled(MainActivity.this);
-                        prefetchPermanentTimetableIfNeeded();
                         Toast.makeText(this,
-                                "Známky načteny.",
+                                "Přihlášeno: " + saved.username,
                                 Toast.LENGTH_SHORT).show();
+                        restartForAccountSwitch();
                     });
 
                 } catch (Exception e) {
@@ -6239,6 +6293,39 @@ public class MainActivity extends AppCompatActivity {
         });
 
         d.dialog.show();
+    }
+
+    /**
+     * Uloží úspěšně přihlášený účet do jeho vlastního úložiště a nastaví ho jako aktivní.
+     * Nový účet dostane vlastní soubor a klíče; jiné účty se nepřepisují ani neodhlašují.
+     */
+    private AccountRegistry.Account saveLoggedInAccount(
+            String address, String username, String schoolName, String token) throws Exception {
+        AccountRegistry registry = AccountStore.load(this);
+        AccountRegistry.Account saved = registry.upsert(address, username, schoolName,
+                AccountStore.isLegacyStorageFree(this, registry), System.currentTimeMillis());
+        SharedPreferences target = AccountStore.prefs(this, saved);
+
+        SharedPreferences.Editor editor = target.edit()
+                .putString(SERVER_KEY, address)
+                .putString(SCHOOL_NAME_KEY, schoolName);
+        if (!target.contains(DARK_KEY) && target != prefs) {
+            // Nový účet převezme vzhled, na který je uživatel zvyklý.
+            editor.putBoolean(DARK_KEY, dark).putFloat(SCALE_KEY, uiScale);
+        }
+        if (!editor.commit()) throw new java.io.IOException("Účet se nepodařilo uložit.");
+
+        synchronized (AUTH_TOKEN_LOCK) {
+            AccountStore.writeToken(target, saved.tokenKeyAlias, token);
+        }
+        if (!SecurePreferences.putString(this, target, USER_KEY, username)) {
+            throw new java.io.IOException("Účet se nepodařilo bezpečně uložit.");
+        }
+        registry.setActive(saved.id);
+        if (!AccountStore.save(this, registry)) {
+            throw new java.io.IOException("Seznam účtů se nepodařilo uložit.");
+        }
+        return saved;
     }
 
     /**
@@ -6588,7 +6675,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private String fetchSchoolDirectoryResponse(String address) throws Exception {
-        HttpURLConnection connection = openSecureConnection(address);
+        // Katalog škol je veřejný a potřebuje ho i přidání účtu z demo režimu.
+        HttpURLConnection connection = openSecureConnectionNetwork(address);
         connection.setRequestMethod("GET");
         connection.setConnectTimeout(12000);
         connection.setReadTimeout(15000);
@@ -6635,8 +6723,16 @@ public class MainActivity extends AppCompatActivity {
         return value;
     }
 
-    /** Creates only HTTPS connections and refuses implicit redirects that could leak Bearer tokens. */
+    /** V demo režimu nesmí žádná data účtu odejít ze zařízení – pojistka pro všechny cesty. */
     private HttpURLConnection openSecureConnection(String address) throws Exception {
+        if (demoMode) {
+            throw new java.io.IOException("V demo režimu se nepřipojujeme ke školnímu serveru.");
+        }
+        return openSecureConnectionNetwork(address);
+    }
+
+    /** Creates only HTTPS connections and refuses implicit redirects that could leak Bearer tokens. */
+    private HttpURLConnection openSecureConnectionNetwork(String address) throws Exception {
         URL url = new URL(address);
         if (!"https".equalsIgnoreCase(url.getProtocol())
                 || url.getHost() == null || url.getHost().isEmpty()
@@ -6700,16 +6796,17 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private JSONObject requestToken(String body) throws Exception {
-        return requestJson(
-                "POST",
-                baseUrl() + "/api/login",
-                null,
-                "client_id=ANDR&" + body
-        );
+        return requestTokenFor(baseUrl(), body);
+    }
+
+    /** Přihlášení/obnova tokenu na konkrétním serveru – vždy skutečná síť (i při přidání účtu z dema). */
+    private JSONObject requestTokenFor(String server, String body) throws Exception {
+        return requestJsonNetwork("POST", trimSlash(server) + "/api/login", null, "client_id=ANDR&" + body);
     }
 
     /** Obnoví přístupový token bezpečně i při souběžném načítání více stránek. */
     private String obtainAccessToken() throws Exception {
+        if (demoMode) return DemoBackend.ACCESS_TOKEN;
         synchronized (AUTH_TOKEN_LOCK) {
             // Pozadí může mezitím obnovit a otočit refresh token. Vždy načti poslední uloženou verzi.
             String latestStoredToken = loadToken();
@@ -6721,9 +6818,21 @@ public class MainActivity extends AppCompatActivity {
                 throw new Exception("Nejsi přihlášený do Bakalářů.");
             }
 
-            JSONObject auth = requestToken(
-                    "grant_type=refresh_token&refresh_token="
-                            + enc(currentRefreshToken));
+            JSONObject auth;
+            try {
+                auth = requestToken(
+                        "grant_type=refresh_token&refresh_token="
+                                + enc(currentRefreshToken));
+            } catch (Exception e) {
+                if (AccountStore.isInvalidSessionError(e)) {
+                    // Obnovovací token vypršel nebo byl odvolán: označíme účet a nabídneme
+                    // nové přihlášení. Ostatní účty to nijak neovlivní.
+                    prefs.edit().putBoolean(AccountStore.SESSION_INVALID_KEY, true).apply();
+                    runOnUiThread(this::promptReloginOnce);
+                    throw new Exception("Přihlášení k účtu vypršelo. Přihlas se znovu.");
+                }
+                throw e;
+            }
             String access = auth.optString("access_token", "");
             String newRefreshToken = auth.optString(
                     "refresh_token", currentRefreshToken);
@@ -6738,14 +6847,30 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** Požadavek na API účtu; v demo režimu odpovídá lokální ukázkový server. */
     private JSONObject requestJson(
+            String method,
+            String address,
+            String token,
+            String body) throws Exception {
+        if (demoMode) {
+            // Svátky jsou veřejné kalendářní API bez údajů účtu (posílá se jen datum).
+            if (address != null && address.startsWith("https://svatkyapi.cz/")) {
+                return requestJsonNetwork(method, address, null, null);
+            }
+            return demoBackend.handle(method, address, body);
+        }
+        return requestJsonNetwork(method, address, token, body);
+    }
+
+    private JSONObject requestJsonNetwork(
             String method,
             String address,
             String token,
             String body) throws Exception {
 
         HttpURLConnection connection =
-                openSecureConnection(address);
+                openSecureConnectionNetwork(address);
 
         connection.setRequestMethod(method);
         connection.setConnectTimeout(15000);
@@ -6801,6 +6926,7 @@ public class MainActivity extends AppCompatActivity {
     /** Pošle JSON tělo požadavku; používá se pro odeslání zprávy Komens. */
     private JSONObject requestJsonPayload(
             String method, String address, String token, JSONObject payload) throws Exception {
+        if (demoMode) return demoBackend.handlePayload(method, address, payload);
         HttpURLConnection connection = openSecureConnection(address);
         connection.setRequestMethod(method);
         connection.setConnectTimeout(15000);
@@ -7313,6 +7439,11 @@ public class MainActivity extends AppCompatActivity {
      */
     private void loadReceivedMessagesWebView() {
         if (receivedWebViewLoading) return;
+        if (demoMode) {
+            // Demo zprávy přicházejí jen z ukázkového API; webová historie školy se neotevírá.
+            receivedWebViewAttempted = true;
+            return;
+        }
 
         receivedWebViewAttempted = true;
         receivedWebViewLoading = true;
@@ -7584,6 +7715,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private String requestText(String method, String address, String token) throws Exception {
+        if (demoMode) throw new Exception("Webová část Bakalářů není v demo režimu dostupná.");
         HttpURLConnection connection = openSecureConnection(address);
         connection.setRequestMethod(method);
         connection.setConnectTimeout(15000);
@@ -7947,20 +8079,24 @@ public class MainActivity extends AppCompatActivity {
                 String access = obtainAccessToken();
 
                 String encodedId = URLEncoder.encode(messageId, StandardCharsets.UTF_8.name());
-                HttpURLConnection connection = openSecureConnection(baseUrl() + "/api/3/komens/message/"
-                        + encodedId + "/mark-as-read");
-                connection.setRequestMethod("PUT");
-                connection.setConnectTimeout(15000);
-                connection.setReadTimeout(20000);
-                connection.setRequestProperty("Accept", "application/json");
-                connection.setRequestProperty(
-                        "Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
-                connection.setRequestProperty("Authorization", "Bearer " + access);
+                String markReadUrl = baseUrl() + "/api/3/komens/message/" + encodedId + "/mark-as-read";
+                if (demoMode) {
+                    demoBackend.handle("PUT", markReadUrl, null);
+                } else {
+                    HttpURLConnection connection = openSecureConnection(markReadUrl);
+                    connection.setRequestMethod("PUT");
+                    connection.setConnectTimeout(15000);
+                    connection.setReadTimeout(20000);
+                    connection.setRequestProperty("Accept", "application/json");
+                    connection.setRequestProperty(
+                            "Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+                    connection.setRequestProperty("Authorization", "Bearer " + access);
 
-                int code = connection.getResponseCode();
-                connection.disconnect();
-                if (code < 200 || code >= 300) {
-                    throw new Exception("HTTP " + code);
+                    int code = connection.getResponseCode();
+                    connection.disconnect();
+                    if (code < 200 || code >= 300) {
+                        throw new Exception("HTTP " + code);
+                    }
                 }
 
                 runOnUiThread(() -> {
@@ -9713,13 +9849,24 @@ public class MainActivity extends AppCompatActivity {
         // Nastavení je dialog nad aktuální stránkou; neměň rozložení stránky pod ním.
         StyledDialog d = makeStyledDialog("Nastavení");
 
-        d.body.addView(text(baseUrl(), 13, secondaryColor, false));
-
-        String account = SecurePreferences.getString(this, prefs, USER_KEY, "");
-        if (!account.isEmpty()) {
-            d.body.addView(text(
-                    "Účet: " + account, 13, secondaryColor, false));
+        if (demoMode) {
+            d.body.addView(text("DEMO režim · ukázková data, nic se neodesílá",
+                    13, accentColor, true));
+        } else {
+            d.body.addView(text(baseUrl(), 13, secondaryColor, false));
+            String username = SecurePreferences.getString(this, prefs, USER_KEY, "");
+            if (!username.isEmpty()) {
+                d.body.addView(text(
+                        "Účet: " + username, 13, secondaryColor, false));
+            }
         }
+
+        settingRow(d.body, "Změnit účet",
+                "Přepnout, přidat nebo odebrat účet",
+                () -> {
+                    d.dialog.dismiss();
+                    showAccountsScreen();
+                });
 
         settingRow(d.body,
                 dark ? "Zapnout světlý režim" : "Zapnout tmavý režim",
@@ -9752,13 +9899,6 @@ public class MainActivity extends AppCompatActivity {
         // uživatelského nastavení. Aktualizace a interní evidence běží beze změny.
         addNotificationSettingsRow(d.body);
 
-        settingRow(d.body, "Změnit školu",
-                "Připojit jiný školní server",
-                () -> {
-                    d.dialog.dismiss();
-                    changeServer();
-                });
-
         settingRow(d.body, "Obnovit známky",
                 "Načíst aktuální data",
                 () -> {
@@ -9784,8 +9924,18 @@ public class MainActivity extends AppCompatActivity {
                     }
                 });
 
-        settingRow(d.body, "Odhlásit se",
-                "Odstranit uložené přihlášení",
+        if (demoMode) {
+            settingRow(d.body, "Obnovit demo data",
+                    "Vrátit ukázková data do původního stavu",
+                    () -> {
+                        d.dialog.dismiss();
+                        confirmResetDemoData();
+                    });
+        }
+
+        settingRow(d.body, demoMode ? "Ukončit demo režim" : "Odhlásit se",
+                demoMode ? "Přejít na skutečný účet nebo přihlášení"
+                        : "Odebrat tento účet z telefonu; ostatní účty zůstanou",
                 () -> {
                     d.dialog.dismiss();
                     logout();
@@ -9884,6 +10034,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean setAppNotificationsEnabled(boolean enabled) {
+        if (enabled && demoMode) {
+            Toast.makeText(this,
+                    "V demo režimu se oznámení nekontrolují – přihlas se ke skutečnému účtu.",
+                    Toast.LENGTH_LONG).show();
+            return false;
+        }
         if (enabled) {
             if (refreshToken == null || refreshToken.isEmpty()) {
                 Toast.makeText(this,
@@ -10135,46 +10291,9 @@ public class MainActivity extends AppCompatActivity {
         timetableAttendanceDate = "";
     }
 
+    /** Jiná škola = další účet. Stávající účet zůstává přihlášený (dříve se jeho data mazala). */
     private void changeServer() {
-        showSchoolDirectoryPicker(baseUrl(), (schoolName, selectedAddress) -> {
-            try {
-                String oldServer = baseUrl();
-                String address = normalizeServer(selectedAddress);
-
-                if (!address.equals(oldServer)) {
-                    NotificationJobService.cancel(this);
-                    if (!SecurePreferences.clearAccountData(prefs)) {
-                        NotificationJobService.ensureScheduled(this);
-                        Toast.makeText(this,
-                                "Lokální data se nepodařilo bezpečně odstranit. Změna školy nebyla provedena.",
-                                Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    SecurePreferences.deleteKey();
-                    clearWebSessionData();
-                    clearInMemoryAccountData();
-                    deleteTokenKey();
-                    refreshToken = null;
-                    expandedSubject = null;
-                }
-
-                prefs.edit()
-                        .putString(SERVER_KEY, address)
-                        .putString(SCHOOL_NAME_KEY, schoolName)
-                        .apply();
-
-                if (!address.equals(oldServer)) {
-                    buildScreen();
-                    showLoginDialog(null);
-                } else {
-                    Toast.makeText(this, "Vybraná škola je již nastavena.",
-                            Toast.LENGTH_SHORT).show();
-                }
-            } catch (Exception e) {
-                Toast.makeText(this, "Nepodařilo se změnit školu: " + e.getMessage(),
-                        Toast.LENGTH_LONG).show();
-            }
-        });
+        showLoginDialog(null, null);
     }
 
     private void confirmClearLocalMarks() {
@@ -10222,39 +10341,319 @@ public class MainActivity extends AppCompatActivity {
         d.dialog.show();
     }
 
+    /** Odhlášení aktivního účtu = jeho odebrání z telefonu; v demo režimu ukončení dema. */
     private void logout() {
-        StyledDialog d = makeStyledDialog("Odhlásit se?");
+        if (demoMode) {
+            exitDemoMode();
+        } else if (account != null) {
+            confirmRemoveAccount(account);
+        } else {
+            showLoginDialog(null);
+        }
+    }
 
+    // ================================================================ účty a demo režim
+
+    /** Seznam účtů: přepnutí, přidání, odebrání a demo režim. */
+    private void showAccountsScreen() {
+        setTimetableFullWidth(false);
+        StyledDialog d = makeStyledDialog("Účty");
         d.body.addView(text(
-                "Odstraní se přihlášení a všechny lokálně uložené údaje účtu.",
-                14, secondaryColor, false));
+                "Každý účet má vlastní známky, rozvrh, absenci, zprávy i nastavení. "
+                        + "Přepnutí nevyžaduje nové přihlášení.",
+                12, secondaryColor, false));
 
-        dialogAction(d, "Zůstat", false, d.dialog::dismiss);
+        AccountRegistry registry = AccountStore.load(this);
+        String activeId = account == null ? "" : account.id;
+        for (AccountRegistry.Account item : registry.accounts()) {
+            addAccountRow(d, item, item.id.equals(activeId));
+        }
+        addAccountRow(d, AccountRegistry.demo(), demoMode);
 
-        dialogAction(d, "Odhlásit se", true, () -> {
-            NotificationJobService.cancel(this);
-            if (!SecurePreferences.clearAccountData(prefs)) {
-                NotificationJobService.ensureScheduled(this);
+        TextView add = actionText("+ Přidat účet");
+        add.setContentDescription("Přidat účet Bakalářů");
+        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(-2, -2);
+        addParams.topMargin = dp(8);
+        d.body.addView(add, addParams);
+        add.setOnClickListener(v -> {
+            d.dialog.dismiss();
+            showLoginDialog(null, null);
+        });
+
+        dialogAction(d, "Zavřít", false, d.dialog::dismiss);
+        d.dialog.show();
+    }
+
+    private void addAccountRow(StyledDialog d, AccountRegistry.Account item, boolean active) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(12), dp(10), dp(12));
+        row.setBackground(round(active ? cardColor : fieldColor,
+                active ? accentColor : borderColor, 14));
+        row.setClickable(true);
+        row.setFocusable(true);
+
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        labels.addView(titleRow, new LinearLayout.LayoutParams(-1, -2));
+
+        String title = item.isDemo() ? "Demo režim"
+                : item.username.isEmpty() ? "Účet Bakalářů" : item.username;
+        TextView titleView = text(title, 15, textColor, true);
+        titleView.setMaxLines(1);
+        titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titleRow.addView(titleView, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (item.isDemo()) titleRow.addView(accountBadge("DEMO", false));
+        if (active) titleRow.addView(accountBadge("AKTIVNÍ", true));
+
+        String place;
+        String status;
+        boolean warning = false;
+        if (item.isDemo()) {
+            place = "Ukázková data bez přihlášení";
+            status = "Nic se neodesílá do Bakalářů";
+        } else {
+            place = (item.schoolName.isEmpty() ? "" : item.schoolName + "\n") + item.server;
+            SharedPreferences itemPrefs = AccountStore.prefs(this, item);
+            String storedToken = itemPrefs.getString(TOKEN_KEY, null);
+            if (storedToken == null || storedToken.isEmpty()) {
+                status = "Nepřihlášen · klepni a přihlas se znovu";
+                warning = true;
+            } else if (itemPrefs.getBoolean(AccountStore.SESSION_INVALID_KEY, false)) {
+                status = "Přihlášení vypršelo · klepni a přihlas se znovu";
+                warning = true;
+            } else {
+                status = "Přihlášen";
+            }
+        }
+        TextView placeView = text(place, 12, secondaryColor, false);
+        LinearLayout.LayoutParams placeParams = new LinearLayout.LayoutParams(-1, -2);
+        placeParams.topMargin = dp(3);
+        labels.addView(placeView, placeParams);
+        TextView statusView = text(status, 12,
+                warning ? Color.rgb(225, 75, 80) : secondaryColor, warning);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
+        statusParams.topMargin = dp(3);
+        labels.addView(statusView, statusParams);
+
+        if (!item.isDemo()) {
+            TextView remove = actionText("Odebrat");
+            remove.setContentDescription("Odebrat účet " + title);
+            remove.setPadding(dp(10), dp(8), dp(4), dp(8));
+            row.addView(remove, new LinearLayout.LayoutParams(-2, -2));
+            remove.setOnClickListener(v -> {
+                d.dialog.dismiss();
+                confirmRemoveAccount(item);
+            });
+        }
+
+        String description = title + (active ? ", aktivní účet" : "") + ", " + status;
+        row.setContentDescription(description);
+        row.setOnClickListener(v -> {
+            if (active) {
+                if (!item.isDemo() && !"Přihlášen".equals(status)) {
+                    d.dialog.dismiss();
+                    showLoginDialog(null, item);
+                } else {
+                    Toast.makeText(this, "Tento účet je právě aktivní.", Toast.LENGTH_SHORT).show();
+                }
+                return;
+            }
+            d.dialog.dismiss();
+            if (item.isDemo()) enterDemoMode();
+            else switchToAccount(item);
+        });
+
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+        rowParams.topMargin = dp(9);
+        d.body.addView(row, rowParams);
+    }
+
+    private TextView accountBadge(String label, boolean accent) {
+        TextView badge = text(label, 10, accent ? Color.WHITE : accentColor, true);
+        badge.setPadding(dp(7), dp(2), dp(7), dp(2));
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(8));
+        if (accent) {
+            shape.setColor(accentColor);
+        } else {
+            shape.setColor(Color.TRANSPARENT);
+            shape.setStroke(dp(1), accentColor);
+        }
+        badge.setBackground(shape);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.leftMargin = dp(6);
+        badge.setLayoutParams(params);
+        return badge;
+    }
+
+    /** Pruh na hlavní stránce, aby demo nebylo možné zaměnit se skutečným účtem. */
+    private void addDemoBanner() {
+        LinearLayout banner = createSemesterCard();
+        banner.setBackground(round(cardColor, accentColor, 16));
+        TextView title = text("DEMO · ukázková data", 15, accentColor, true);
+        banner.addView(title);
+        TextView info = text("Jména, známky, rozvrh i zprávy jsou smyšlené. "
+                + "Nic se nenačítá ze školy ani neodesílá.", 12, secondaryColor, false);
+        LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(-1, -2);
+        infoParams.topMargin = dp(4);
+        banner.addView(info, infoParams);
+        TextView login = actionText("Přihlásit se ke skutečnému účtu");
+        LinearLayout.LayoutParams loginParams = new LinearLayout.LayoutParams(-2, -2);
+        loginParams.topMargin = dp(6);
+        banner.addView(login, loginParams);
+        login.setOnClickListener(v -> showLoginDialog(null, null));
+        LinearLayout.LayoutParams bannerParams = new LinearLayout.LayoutParams(-1, -2);
+        bannerParams.bottomMargin = dp(14);
+        subjectList.addView(banner, bannerParams);
+    }
+
+    /** Připraví izolované úložiště demo režimu a lokální ukázkový server. */
+    private void prepareDemoMode() {
+        prefs.edit()
+                .putString(SERVER_KEY, DemoBackend.SERVER)
+                .putString(SCHOOL_NAME_KEY, "Ukázková střední škola (DEMO)")
+                .putBoolean(NOTIFICATIONS_ENABLED_KEY, false)
+                .apply();
+        final SharedPreferences demoPrefs = prefs;
+        demoBackend = new DemoBackend(new DemoBackend.State() {
+            @Override public String load() { return demoPrefs.getString(DEMO_STATE_KEY, ""); }
+            @Override public void save(String json) { demoPrefs.edit().putString(DEMO_STATE_KEY, json).apply(); }
+        }, java.time.LocalDate.now(java.time.ZoneId.of("Europe/Prague")));
+    }
+
+    private void enterDemoMode() {
+        AccountRegistry registry = AccountStore.load(this);
+        registry.setActive(AccountRegistry.DEMO_ID);
+        if (!AccountStore.save(this, registry)) {
+            Toast.makeText(this, "Demo režim se nepodařilo zapnout.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        restartForAccountSwitch();
+    }
+
+    /** Konec dema: první skutečný účet, nebo přihlašovací obrazovka. */
+    private void exitDemoMode() {
+        AccountRegistry registry = AccountStore.load(this);
+        if (registry.accounts().isEmpty()) {
+            registry.clearActive();
+        } else {
+            registry.setActive(registry.accounts().get(0).id);
+        }
+        AccountStore.save(this, registry);
+        restartForAccountSwitch();
+    }
+
+    private void confirmResetDemoData() {
+        StyledDialog d = makeStyledDialog("Obnovit demo data?");
+        d.body.addView(text("Vlastní známky, přečtené zprávy a ukázkové omluvenky v demo režimu "
+                + "se vrátí do původního stavu. Skutečné účty to neovlivní.", 14, secondaryColor, false));
+        dialogAction(d, "Zrušit", false, d.dialog::dismiss);
+        dialogAction(d, "Obnovit", true, () -> {
+            d.dialog.dismiss();
+            boolean keepDark = dark;
+            float keepScale = uiScale;
+            prefs.edit().clear().putBoolean(DARK_KEY, keepDark).putFloat(SCALE_KEY, keepScale).commit();
+            SecurePreferences.deleteKey(prefs);
+            Toast.makeText(this, "Demo data byla obnovena.", Toast.LENGTH_SHORT).show();
+            restartForAccountSwitch();
+        });
+        d.dialog.show();
+    }
+
+    private void switchToAccount(AccountRegistry.Account target) {
+        AccountRegistry registry = AccountStore.load(this);
+        if (registry.find(target.id) == null) {
+            Toast.makeText(this, "Účet už neexistuje.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        registry.setActive(target.id);
+        if (!AccountStore.save(this, registry)) {
+            Toast.makeText(this, "Účet se nepodařilo přepnout.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        restartForAccountSwitch();
+    }
+
+    private void confirmRemoveAccount(AccountRegistry.Account target) {
+        StyledDialog d = makeStyledDialog("Odebrat účet?");
+        String name = target.username.isEmpty() ? "Účet" : target.username;
+        d.body.addView(text(name + "\n" + target.server, 14, textColor, true));
+        d.body.addView(text("Účet se odhlásí a jeho data v telefonu (známky, rozvrh, zprávy, vlastní "
+                + "známky a nastavení) se odstraní. Ostatní účty zůstanou beze změny. "
+                + "Údaje ve škole se nemění.", 13, secondaryColor, false));
+        dialogAction(d, "Zrušit", false, d.dialog::dismiss);
+        dialogAction(d, "Odebrat", true, () -> {
+            d.dialog.dismiss();
+            removeAccount(target);
+        });
+        d.dialog.show();
+    }
+
+    /** Odstraní účet a jen jeho data i klíče; aktivní účet nahradí jiný účet nebo demo režim. */
+    private void removeAccount(AccountRegistry.Account target) {
+        boolean wasActive = account != null && target.id.equals(account.id);
+        SharedPreferences targetPrefs = AccountStore.prefs(this, target);
+        if (wasActive) NotificationJobService.cancel(this);
+        synchronized (AUTH_TOKEN_LOCK) {
+            if (!SecurePreferences.clearAccountData(targetPrefs)) {
+                if (wasActive) NotificationJobService.ensureScheduled(this);
                 Toast.makeText(this,
-                        "Lokální data se nepodařilo bezpečně odstranit. Zůstal jsi přihlášený.",
+                        "Lokální data účtu se nepodařilo bezpečně odstranit. Účet zůstal přihlášený.",
                         Toast.LENGTH_LONG).show();
                 return;
             }
-            SecurePreferences.deleteKey();
-            clearWebSessionData();
-            clearInMemoryAccountData();
-            deleteTokenKey();
-            refreshToken = null;
-            expandedSubject = null;
-            NewsWidget.updateAll(this); // novinky z widgetu zmizí spolu s daty účtu
+            SecurePreferences.deleteKey(targetPrefs);
+            SecurePreferences.deleteKeyAlias(target.tokenKeyAlias);
+            if (target.usesLegacyStorage()) {
+                // Původní soubor si ponechá nastavení vzhledu pro další účet.
+                targetPrefs.edit().remove(AccountStore.SESSION_INVALID_KEY).commit();
+            } else {
+                targetPrefs.edit().clear().commit();
+                deleteSharedPreferences(target.prefsName);
+            }
+        }
+        AccountRegistry registry = AccountStore.load(this);
+        registry.remove(target.id);
+        AccountStore.save(this, registry);
 
-            d.dialog.dismiss();
-            buildScreen();
-            showMessage("Přihlas se do Bakalářů.");
-            showLoginDialog(null);
-        });
+        Toast.makeText(this, "Účet byl odebrán.", Toast.LENGTH_SHORT).show();
+        if (wasActive) {
+            restartForAccountSwitch();
+        } else {
+            showAccountsScreen();
+        }
+    }
 
-        d.dialog.show();
+    /** Nabídne nové přihlášení účtu s vypršelou relací (nejvýš jednou za spuštění). */
+    private void promptReloginOnce() {
+        if (reloginPromptShown || demoMode || account == null || isFinishing() || isDestroyed()) return;
+        reloginPromptShown = true;
+        showLoginDialog("Přihlášení k účtu vypršelo.", account);
+    }
+
+    /**
+     * Bezpečné přepnutí účtu: zastaví kontroly a oznámení předchozího účtu, smaže cookies
+     * webových částí a spustí hlavní obrazovku znovu bez dat předchozího účtu v paměti.
+     */
+    private void restartForAccountSwitch() {
+        NotificationJobService.cancel(this);
+        clearWebSessionData();
+        android.app.NotificationManager manager =
+                (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (manager != null) manager.cancelAll();
+        NewsWidget.updateAll(this);
+        Intent restart = new Intent(this, MainActivity.class);
+        restart.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(restart);
+        finish();
+        overridePendingTransition(0, 0);
     }
 
     private void showSecretMessage() {
@@ -10527,98 +10926,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private String loadToken() {
-        String encrypted = prefs.getString(TOKEN_KEY, null);
-        if (encrypted == null) return null;
-
-        try {
-            String[] parts = encrypted.split(":", 2);
-
-            byte[] iv = android.util.Base64.decode(
-                    parts[0], android.util.Base64.NO_WRAP);
-
-            byte[] bytes = android.util.Base64.decode(
-                    parts[1], android.util.Base64.NO_WRAP);
-
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-
-            cipher.init(Cipher.DECRYPT_MODE, getExistingTokenKey(),
-                    new GCMParameterSpec(128, iv));
-
-            return new String(
-                    cipher.doFinal(bytes),
-                    StandardCharsets.UTF_8);
-
-        } catch (Exception e) {
-            // Neodstraňujeme ciphertext: pokud je Keystore dočasně nedostupný,
-            // může být token znovu čitelný po obnovení původního klíče.
-            android.util.Log.e("AuthToken", "Uložený token nelze dešifrovat; data ponechávám.", e);
-            return null;
-        }
+        return AccountStore.readToken(prefs, tokenKeyAlias);
     }
 
     private void saveToken(String token) throws Exception {
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-
-        cipher.init(Cipher.ENCRYPT_MODE, getKey());
-
-        byte[] bytes = cipher.doFinal(
-                token.getBytes(StandardCharsets.UTF_8));
-
-        String stored =
-                android.util.Base64.encodeToString(
-                        cipher.getIV(), android.util.Base64.NO_WRAP)
-                        + ":"
-                        + android.util.Base64.encodeToString(
-                        bytes, android.util.Base64.NO_WRAP);
-
-        if (!prefs.edit().putString(TOKEN_KEY, stored).commit()) {
-            throw new java.io.IOException("Uložený token se nepodařilo trvale zapsat.");
-        }
-    }
-
-    private SecretKey getExistingTokenKey() throws Exception {
-        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-        store.load(null);
-        java.security.Key existing = store.getKey(KEY_ALIAS, null);
-        if (existing instanceof SecretKey) return (SecretKey) existing;
-        throw new java.security.InvalidKeyException("Šifrovací klíč přihlášení není dostupný.");
-    }
-
-    private SecretKey getKey() throws Exception {
-        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-        store.load(null);
-
-        java.security.Key existing = store.getKey(KEY_ALIAS, null);
-
-        if (existing instanceof SecretKey) {
-            return (SecretKey) existing;
-        }
-
-        KeyGenerator generator = KeyGenerator.getInstance(
-                KeyProperties.KEY_ALGORITHM_AES,
-                "AndroidKeyStore");
-
-        generator.init(new KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT |
-                        KeyProperties.PURPOSE_DECRYPT)
-                .setKeySize(256)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(
-                        KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setRandomizedEncryptionRequired(true)
-                .build());
-
-        return generator.generateKey();
-    }
-
-    private void deleteTokenKey() {
-        try {
-            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-            store.load(null);
-            store.deleteEntry(KEY_ALIAS);
-        } catch (Exception ignored) {
-        }
+        AccountStore.writeToken(prefs, tokenKeyAlias, token);
     }
 
     @Override

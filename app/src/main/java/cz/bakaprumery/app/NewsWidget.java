@@ -29,8 +29,7 @@ import java.util.List;
  * stejné místo jako oznámení.
  */
 public class NewsWidget extends AppWidgetProvider {
-    private static final String PREFS_NAME = "baka_preferences";
-    // SecurePreferences ho šifruje a při odhlášení maže (clearAccountData).
+    // Úložiště aktivního účtu; SecurePreferences ho šifruje a při odhlášení maže (clearAccountData).
     private static final String FEED_KEY = "notif_news_widget";
     private static final int[] ROWS = {
             R.id.widget_row1, R.id.widget_row2, R.id.widget_row3, R.id.widget_row4, R.id.widget_row5
@@ -38,7 +37,7 @@ public class NewsWidget extends AppWidgetProvider {
 
     /** Přidá právě oznámené položky na začátek seznamu a překreslí widgety. */
     static synchronized void add(Context context, List<NotificationJobService.NoticeItem> items) {
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        SharedPreferences prefs = AccountStore.activePrefs(context);
         JSONArray old = readFeed(context, prefs);
         JSONArray feed = new JSONArray();
         long now = System.currentTimeMillis();
@@ -72,7 +71,7 @@ public class NewsWidget extends AppWidgetProvider {
     }
 
     private static void render(Context context, AppWidgetManager manager, int[] ids) {
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        SharedPreferences prefs = AccountStore.activePrefs(context);
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_news);
         views.setOnClickPendingIntent(R.id.widget_root, android.app.PendingIntent.getActivity(
                 context, 48180, new Intent(context, MainActivity.class),
