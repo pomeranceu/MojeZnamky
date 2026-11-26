@@ -19,7 +19,7 @@ Datum: 26. 11. 2026 · Větev: `release/1.0.1` (GitHub `rebelscorestudio/MojeZna
 5. **Hledání škol**: zkratka (ZŠ, SPŠ) se už netvoří přes části názvu oddělené čárkou
    („ZŠ“ falešně nacházelo „Gymnázium Zlín, Školní 1“). Ověřeny SPŠ, ZŠ, SOŠ a SOU, VOŠ; +5 testů.
 6. **Podepisování**: `signingConfigs.upload` čte `keystore.properties` (v .gitignore; šablona
-   `keystore.properties.example`, alias `mojeznamky`). `scripts/build-signed-aab.ps1` sestaví AAB,
+   `keystore.properties.example`, alias `mojeznamky`). `scripts/sign-release.ps1` sestaví AAB,
    ověří `jarsigner -verify` a porovná SHA-256 certifikátu s původním upload klíčem.
 7. Poznámky k vydání: `play/RELEASE_NOTES_1.0.1.md`; testování a demo účet: `play/TESTING_CS.md`.
 
@@ -40,7 +40,7 @@ Upload keystore `C:\Users\venca\Music\MojeZnámky`: PKCS12, 1 klíč `mojeznamky
 Certifikát AAB vc20 nahraného do Play: SHA-256
 `33:03:8A:27:A9:5B:B6:C4:66:EB:19:78:FA:FB:92:98:E7:9E:EC:CD:47:12:C8:A5:A9:83:FF:73:DB:9B:DD:C7`.
 **Podepsaný AAB zatím nevznikl** – potřebuje hesla v `keystore.properties` (zadává člověk);
-pak `scripts/build-signed-aab.ps1` vše ověří. Nový klíč nebyl vytvořen.
+pak `scripts/sign-release.ps1` vše ověří. Nový klíč nebyl vytvořen.
 Závislosti (appcompat 1.6.1, material 1.10.0…) jsou starší, ale funkční; bez testu na zařízení je
 záměrně neaktualizuji.
 
@@ -123,7 +123,7 @@ Zatím neexistuje veřejná stránka (po publikaci: https://play.google.com/stor
 
 ## 13. Zbývající úkoly pro člověka
 1. **Podepsat AAB vc21**: vytvořit `keystore.properties` (šablona `keystore.properties.example`) s hesly a
-   spustit `scripts/build-signed-aab.ps1` – soubor zatím neexistuje, proto podepsaný AAB nevznikl.
+   spustit `scripts/sign-release.ps1` – soubor zatím neexistuje, proto podepsaný AAB nevznikl.
 2. **12+ testerů**: získat e-maily Google účtů, přidat je do seznamu „Test 1“, rozeslat `play/TESTERS_GUIDE_CS.md`.
 3. **Nahrát 3 anonymizované screenshoty** z `play/screenshots/` do záznamu v obchodě (uložit jako koncept).
 4. **Demo účet**: poslat škole `play/DEMO_ACCOUNT_ADMIN_CS.md`; po získání vyplnit záznam „Demo account (pending)“.

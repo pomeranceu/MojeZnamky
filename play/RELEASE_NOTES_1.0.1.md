@@ -23,4 +23,4 @@
 | Hledání škol | Zkratka se netvoří přes části názvu oddělené čárkou; +5 testů | release/1.0.1 |
 | Stabilita | `setExpedited` jen na API ≥ 31 (pád na Androidu 8–11) | 4592cae |
 | Soukromí | Odkaz na zásady v Nastavení | 83cc7ab |
-| Build | Podepisování přes `keystore.properties`, skript `scripts/build-signed-aab.ps1` | release/1.0.1 |
+| Build | Podepisování přes `keystore.properties`, skript `scripts/sign-release.ps1` | release/1.0.1 |

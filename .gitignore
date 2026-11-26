@@ -24,3 +24,4 @@ local-signing.properties
 /releases/*.aab
 /releases/*.apk
 /releases/*.txt
+/releases/*.log
