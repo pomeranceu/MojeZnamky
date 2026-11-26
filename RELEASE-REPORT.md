@@ -189,7 +189,7 @@ Všechny deklarace v Obsahu aplikace jsou vyplněné (karta „Vyžaduje pozorno
   Bez duplicit; snímky se skutečnými daty v záznamu nejsou. Pozn.: v knihovně podkladů Console zůstávají
   starší oříznuté originály (nejsou v záznamu a nejsou veřejné) – lze je smazat ručně.
 - Ikona 512×512 a hlavní grafika 1024×500 jsou nahrány. Krátký popis (53 znaků) ponechán.
-- Web v záznamu: `https://moje-znamky.cz` – ověřeno HTTPS 200. Kontaktní e-mail: rebelscore.studio@gmail.com.
+- Web v záznamu: `https://moje-znamky.cz` – ověřeno HTTPS 200. Kontaktní e-mail: kontakt@moje-znamky.cz (změněno 26. 11. 2026).
 - Hodnocení obsahu IARC: Dokončeno (18. 11. 2026).
 
 ## 8. Interní a uzavřené testování (ověřeno)
@@ -199,7 +199,7 @@ Všechny deklarace v Obsahu aplikace jsou vyplněné (karta „Vyžaduje pozorno
 - Nahrané balíčky: vc 19 (1.8, neaktivní), vc 20 (1.0.0, aktivní). Nejvyšší versionCode = 20 → 21 je správně.
 - Uzavřené testování – Alpha (ověřeno 26. 11. 2026): kanál **Neaktivní**, vydání **1.0.1 = Koncept**,
   země **Česko** (1 země/oblast, uloženo), seznam „Test 1“ **přiřazen**, kontakt pro zpětnou vazbu
-  rebelscore.studio@gmail.com. Úkoly kanálu: 3 ze 4 hotové (zbývá náhled a odeslání ke kontrole).
+  kontakt@moje-znamky.cz (změněno 26. 11. 2026). Úkoly kanálu: 3 ze 4 hotové (zbývá náhled a odeslání ke kontrole).
 - **Testeři: v seznamu „Test 1“ je 1 uživatel → chybí nejméně 11 skutečných testerů** (doporučeno 13–14
   kvůli rezervě), pak 14 dní nepřetržitého testu. Žádné e-maily nebyly přidány ani vymyšleny.
   Instrukce: `play/TESTERS_GUIDE_CS.md`; opt-in odkaz (funkční po spuštění testu):

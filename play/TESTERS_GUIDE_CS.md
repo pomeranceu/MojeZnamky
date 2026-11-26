@@ -9,7 +9,7 @@ nepřetržitě 14 dní**. Stačí, když ji budeš mít nainstalovanou a občas 
 - Vlastní školní účet do Bakalářů (od své školy). Nikomu ho neposílej – ani vývojáři.
 
 ## Krok za krokem
-1. **Pošli e-mail svého Google účtu** (ten z Obchodu Play) na rebelscore.studio@gmail.com,
+1. **Pošli e-mail svého Google účtu** (ten z Obchodu Play) na kontakt@moje-znamky.cz,
    nebo ho napiš přímo vývojáři. Přidá tě do seznamu testerů.
 2. Počkej na zprávu, že jsi přidaný/á (obvykle do 24 hodin).
 3. V telefonu otevři odkaz: **https://play.google.com/apps/testing/cz.bakaprumery.app**
@@ -36,7 +36,7 @@ nepřetržitě 14 dní**. Stačí, když ji budeš mít nainstalovanou a občas 
 - [ ] Odhlášení
 
 ## Jak nahlásit chybu nebo nápad
-Napiš na **rebelscore.studio@gmail.com**:
+Napiš na **kontakt@moje-znamky.cz**:
 - model telefonu a verzi Androidu,
 - co jsi dělal/a, co se stalo a co jsi čekal/a,
 - screenshot **bez jmen, známek a zpráv** (začerni je).

@@ -37,7 +37,7 @@ s počítadlem testerů a dnů).
 > 4. Přihlas se **svým** školním účtem Bakalářů. Aplikace komunikuje jen se serverem tvé školy,
 >    heslo neukládá a nemá vlastní server.
 > 5. Nech ji nainstalovanou aspoň 14 dní a z testu se neodhlašuj. Občas ji otevři.
-> 6. Chybu nebo nápad mi napiš na rebelscore.studio@gmail.com (ideálně se screenshotem
+> 6. Chybu nebo nápad mi napiš na kontakt@moje-znamky.cz (ideálně se screenshotem
 >    **bez** jmen a známek).
 >
 > Co prosím vyzkoušet: známky a průměry, přidání vlastní známky, rozvrh a přepínání týdnů,
@@ -60,7 +60,7 @@ Text žádosti škole (návrh):
 > Dobrý den, vyvíjím nezávislou aplikaci Moje Známky pro Android (klient systému Bakaláři).
 > Pro schválení v Google Play potřebuji demonstrační žákovský účet s fiktivními daty, kterým se
 > přihlásí pracovníci Googlu při kontrole aplikace. Účet nesmí obsahovat údaje skutečného žáka.
-> Bylo by možné takový účet na vašem serveru zřídit? Děkuji, RebelsCore, rebelscore.studio@gmail.com
+> Bylo by možné takový účet na vašem serveru zřídit? Děkuji, RebelsCore, kontakt@moje-znamky.cz
 
 Pokud demonstrační účet nebude k dispozici, Google aplikaci s přihlášením pravděpodobně zamítne
 („App access“). Instrukce pro recenzenta jsou v `play/APP_CONTENT_CS.md`.

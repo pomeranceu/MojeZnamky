@@ -1,7 +1,7 @@
 # Žádost o demonstrační účet – technické požadavky pro administrátora Bakalářů
 
 **Pro:** správce systému Bakaláři na škole (nebo podpora BAKALÁŘI software s.r.o.)
-**Od:** RebelsCore, rebelscore.studio@gmail.com
+**Od:** RebelsCore, kontakt@moje-znamky.cz
 **Účel:** kontrola aplikace Moje Známky (Android, `cz.bakaprumery.app`) týmem Google Play
 
 ## Proč
@@ -40,7 +40,7 @@ skutečného žáka – proto prosíme o samostatný demonstrační účet s fik
    ne v otevřeném e-mailu spolu s uživatelským jménem.
 3. Potvrzení, že účet neobsahuje údaje skutečné osoby.
 
-Děkujeme! RebelsCore · https://moje-znamky.cz · rebelscore.studio@gmail.com
+Děkujeme! RebelsCore · https://moje-znamky.cz · kontakt@moje-znamky.cz
 
 ---
 

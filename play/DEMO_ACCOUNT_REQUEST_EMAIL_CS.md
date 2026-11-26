@@ -1,7 +1,7 @@
 # E-mail správci školy – žádost o demonstrační účet (KONCEPT, NEODESLÁNO)
 
 **Komu:** správce systému Bakaláři na škole (adresu doplní provozovatel)
-**Od:** rebelscore.studio@gmail.com
+**Od:** kontakt@moje-znamky.cz
 **Příloha:** `play/DEMO_ACCOUNT_ADMIN_CS.md` (technické požadavky; lze exportovat do PDF)
 
 ---
@@ -38,7 +38,7 @@ Děkuji za čas a ochotu.
 
 S pozdravem
 RebelsCore – vývojář aplikace Moje Známky
-rebelscore.studio@gmail.com · https://moje-znamky.cz
+kontakt@moje-znamky.cz · https://moje-znamky.cz
 
 ---
 
