@@ -3,8 +3,11 @@
 Datum: 26. 11. 2026 · Větve: `release/1.0.1`, `feature/1.0.2-demo-multiaccount` (GitHub `rebelscorestudio/MojeZnamky`, private)
 
 ## 0. Verze 1.0.2 – demo režim a více účtů (větev `feature/1.0.2-demo-multiaccount`)
-Stav: **hotovo, podepsaný AAB vytvořen a ověřen (26. 11. 2026, 21:37)** – zatím nenahrán do Play Console.
-Vydání 1.0.1 v uzavřeném testu (koncept) zůstává beze změny.
+Stav: **hotovo, podepsaný AAB vytvořen a ověřen (26. 11. 2026, 21:37) a nahrán do Play Console** – uzavřené testování
+Alpha: koncept vydání **„1.0.2“** (balíček 22, poznámky cs-CZ z `play/RELEASE_NOTES_1.0.2.md`), balíček 21 z konceptu
+odebrán (zůstává v knihovně artefaktů). Kanál Neaktivní, země Česko, nic neodesláno ke kontrole.
+**Před odesláním změnit v Play Console URL zásad na https://moje-znamky.cz/ochrana-soukromi.html** a v App access
+nahradit zástupný účet pokyny k demo režimu (`play/DEMO_MODE_REVIEW_GUIDE_CS.md`).
 
 | Podepsaný AAB 1.0.2 | |
 |---|---|
