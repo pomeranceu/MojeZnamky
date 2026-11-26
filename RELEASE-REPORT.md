@@ -88,11 +88,11 @@ Všechny deklarace v Obsahu aplikace jsou vyplněné (karta „Vyžaduje pozorno
 - Úplný popis: oprava překlepu „přináší přemohl byhled“ → „přináší přehled“; řádek „Orientační predikce
   výsledného hodnocení“ nahrazen „Vlastní známky ukážou, jak by se změnil průměr“ (predikce známky v kódu
   není, existuje jen predikce absence); doplněno „Upozornění na změny v rozvrhu“ a „Widget Novinky“.
-- Screenshoty: z konceptu odstraněny Nastavení (skutečný server a účet), Známky a Absence (skutečná data
-  žáka). V konceptu zůstávají Menu a Zprávy (bez osobních údajů; min. 2 splněno).
-- Anonymizované náhrady jsou v `play/screenshots/` (1080×2094): `02-znamky.png` (fiktivní průměry),
-  `04-absence.png` (fiktivní absence), `05-nastaveni.png` (server `bakalari.example.com`, účet `demo.zak`).
-  **Nahrát je musí člověk** – Console blokuje načtení souborů z lokálního disku přes prohlížeč v aplikaci.
+- Screenshoty (koncept uložen 26. 11. 2026): **5 snímků telefonu** – Menu, Zprávy (původní, bez osobních
+  údajů) a anonymizované `02-znamky.png` (fiktivní průměry), `04-absence.png` (fiktivní absence),
+  `05-nastaveni.png` (server `bakalari.example.com`, účet `demo.zak`) nahrané přes Claude v Chromu.
+  Bez duplicit; snímky se skutečnými daty v záznamu nejsou. Pozn.: v knihovně podkladů Console zůstávají
+  starší oříznuté originály (nejsou v záznamu a nejsou veřejné) – lze je smazat ručně.
 - Ikona 512×512 a hlavní grafika 1024×500 jsou nahrány. Krátký popis (53 znaků) ponechán.
 - Web v záznamu: `https://moje-znamky.cz` – ověřeno HTTPS 200. Kontaktní e-mail: rebelscore.studio@gmail.com.
 - Hodnocení obsahu IARC: Dokončeno (18. 11. 2026).
@@ -102,11 +102,12 @@ Všechny deklarace v Obsahu aplikace jsou vyplněné (karta „Vyžaduje pozorno
   ale Panel aplikace požadavek uzavřeného testu přímo vyžaduje → účet spadá pod pravidlo pro účty po 13. 11. 2023.
 - Interní testování: „1.0.0 – První testovací verze“ (vc 20) – **Dostupné interním testerům**, plné vydávání.
 - Nahrané balíčky: vc 19 (1.8, neaktivní), vc 20 (1.0.0, aktivní). Nejvyšší versionCode = 20 → 21 je správně.
-- Uzavřené testování: kanál **„Uzavřené testování – Alpha“** připraven: přiřazen seznam „Test 1“,
-  kontakt pro zpětnou vazbu rebelscore.studio@gmail.com (uloženo). Země lze nastavit až s vydáním
-  (tlačítko je bez vydání zablokované) – plán: Česko. Vydání zatím nevytvořeno (chybí podepsaný AAB).
-- Panel: „Do uzavřeného testu musí být přihlášeno alespoň 12 testerů – aktuálně 0“. Chybí **12 testerů**
-  a 14 dní. Instrukce pro testery: `play/TESTERS_GUIDE_CS.md`; opt-in odkaz (funkční po vydání):
+- Uzavřené testování – Alpha (ověřeno 26. 11. 2026): kanál **Neaktivní**, vydání **1.0.1 = Koncept**,
+  země **Česko** (1 země/oblast, uloženo), seznam „Test 1“ **přiřazen**, kontakt pro zpětnou vazbu
+  rebelscore.studio@gmail.com. Úkoly kanálu: 3 ze 4 hotové (zbývá náhled a odeslání ke kontrole).
+- **Testeři: v seznamu „Test 1“ je 1 uživatel → chybí nejméně 11 skutečných testerů** (doporučeno 13–14
+  kvůli rezervě), pak 14 dní nepřetržitého testu. Žádné e-maily nebyly přidány ani vymyšleny.
+  Instrukce: `play/TESTERS_GUIDE_CS.md`; opt-in odkaz (funkční po spuštění testu):
   https://play.google.com/apps/testing/cz.bakaprumery.app
 
 ## 9. Produkční přístup
@@ -127,17 +128,18 @@ Zatím neexistuje veřejná stránka (po publikaci: https://play.google.com/stor
   (zakázáno zadáním); případně řešit smazáním a novým založením repozitáře.
 
 ## 13. Zbývající úkoly pro člověka
-1. ~~Podepsat AAB vc21~~ – hotovo. ~~Nahrát AAB do uzavřeného testu~~ – hotovo 26. 11. 2026:
-   kanál „Uzavřené testování – Alpha“, vydání **„1.0.1“ ve stavu Koncept** (kanál Neaktivní, neodesláno),
-   balíček 21 (1.0.1), min. API 26, cíl. SDK 37; poznámky cs-CZ z `play/RELEASE_NOTES_1.0.1.md`.
-   Mapovací soubor ReTrace je součástí AAB (`BUNDLE-METADATA/.../proguard.map`, shodný SHA-256 s
-   `releases/…-vc21-mapping.txt`) – Console ho u balíčku eviduje. Zbývá: země (Česko), testeři, odeslání.
-2. **12+ testerů**: získat e-maily Google účtů, přidat je do seznamu „Test 1“, rozeslat `play/TESTERS_GUIDE_CS.md`.
-3. **Nahrát 3 anonymizované screenshoty** z `play/screenshots/` do záznamu v obchodě (uložit jako koncept).
-4. **Demo účet**: poslat škole `play/DEMO_ACCOUNT_ADMIN_CS.md`; po získání vyplnit záznam „Demo account (pending)“.
+Hotovo: podepsaný AAB vc21, vydání 1.0.1 jako koncept v Alpha, země Česko, screenshoty, žádost o demo účet
+(koncept `play/DEMO_ACCOUNT_REQUEST_EMAIL_CS.md`, neodesláno).
+
+1. **Testeři (chybí ≥ 11):** dodat e-maily Google účtů skutečných lidí, kteří souhlasí s testováním
+   (Android 8+, vlastní účet Bakalářů, ochota mít aplikaci 14 dní). Přidat do Play Console → Nastavení →
+   Skupiny testerů → „Test 1“, rozeslat `play/TESTERS_GUIDE_CS.md`.
+2. **Demo účet:** odeslat žádost `play/DEMO_ACCOUNT_REQUEST_EMAIL_CS.md` správci školy (doplnit adresáta),
+   přiložit `play/DEMO_ACCOUNT_ADMIN_CS.md`; po získání vyplnit záznam „Demo account (pending)“ v App access.
    Změnit heslo k osobnímu školnímu účtu (bylo dříve uložené u Googlu).
-5. Až budou splněny body 1–4: vytvořit vydání 1.0.1 v uzavřeném testu (země Česko) a odeslat ke kontrole
-   spolu s 8 čekajícími změnami.
-6. Po 14 dnech testu požádat o produkční přístup.
-7. Testy na zařízení: zapnout „Platforma hypervisoru Windows“ (restart) nebo připojit telefon s USB laděním.
-8. Rozhodnout o uvedení provozovatele v zásadách (bod 6).
+3. **Až budou body 1–2 splněné:** se souhlasem provozovatele náhled vydání → odeslat ke kontrole
+   (spolu s čekajícími změnami v Přehledu publikování) → spustit uzavřený test.
+4. Po 14 dnech testu požádat o produkční přístup.
+5. Testy na zařízení: zapnout „Platforma hypervisoru Windows“ (restart) nebo připojit telefon s USB laděním.
+6. Rozhodnout o uvedení provozovatele v zásadách (bod 6).
+7. Volitelně: smazat z knihovny podkladů Console staré oříznuté screenshoty se skutečnými daty.
