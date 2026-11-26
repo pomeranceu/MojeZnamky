@@ -127,9 +127,11 @@ Zatím neexistuje veřejná stránka (po publikaci: https://play.google.com/stor
   (zakázáno zadáním); případně řešit smazáním a novým založením repozitáře.
 
 ## 13. Zbývající úkoly pro člověka
-1. ~~Podepsat AAB vc21~~ – hotovo. **Nahrát `releases/MojeZnamky-1.0.1-vc21-signed.aab`** do kanálu
-   „Uzavřené testování – Alpha“ → Vytvořit nové vydání (uložit jako koncept; prohlížeč v aplikaci neumí
-   nahrát místní soubor a Claude v Chromu není připojený).
+1. ~~Podepsat AAB vc21~~ – hotovo. ~~Nahrát AAB do uzavřeného testu~~ – hotovo 26. 11. 2026:
+   kanál „Uzavřené testování – Alpha“, vydání **„1.0.1“ ve stavu Koncept** (kanál Neaktivní, neodesláno),
+   balíček 21 (1.0.1), min. API 26, cíl. SDK 37; poznámky cs-CZ z `play/RELEASE_NOTES_1.0.1.md`.
+   Mapovací soubor ReTrace je součástí AAB (`BUNDLE-METADATA/.../proguard.map`, shodný SHA-256 s
+   `releases/…-vc21-mapping.txt`) – Console ho u balíčku eviduje. Zbývá: země (Česko), testeři, odeslání.
 2. **12+ testerů**: získat e-maily Google účtů, přidat je do seznamu „Test 1“, rozeslat `play/TESTERS_GUIDE_CS.md`.
 3. **Nahrát 3 anonymizované screenshoty** z `play/screenshots/` do záznamu v obchodě (uložit jako koncept).
 4. **Demo účet**: poslat škole `play/DEMO_ACCOUNT_ADMIN_CS.md`; po získání vyplnit záznam „Demo account (pending)“.
