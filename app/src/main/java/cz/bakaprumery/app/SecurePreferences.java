@@ -163,6 +163,7 @@ final class SecurePreferences {
     }
 
     /** Odstraní lokální data navázaná na účet, nikoli nastavení aplikace/serveru. */
+    @android.annotation.SuppressLint("ApplySharedPref") // záměrně synchronní zápis
     static boolean clearAccountData(SharedPreferences prefs) {
         Map<String, ?> snapshot = prefs.getAll();
         Set<String> keys = new HashSet<>(snapshot.keySet());

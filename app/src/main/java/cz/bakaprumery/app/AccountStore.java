@@ -89,6 +89,7 @@ final class AccountStore {
         }
     }
 
+    @android.annotation.SuppressLint("ApplySharedPref") // záměrně synchronní zápis
     private static void ensureMigratedLocked(Context context) {
         SharedPreferences registryPrefs = registryPrefs(context);
         if (registryPrefs.getBoolean(MIGRATED_KEY, false)) return;

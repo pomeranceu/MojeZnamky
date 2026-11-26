@@ -10591,6 +10591,7 @@ public class MainActivity extends AppCompatActivity {
         restartForAccountSwitch();
     }
 
+    @android.annotation.SuppressLint("ApplySharedPref") // záměrně synchronní zápis
     private void confirmResetDemoData() {
         StyledDialog d = makeStyledDialog("Obnovit demo data?");
         d.body.addView(text("Vlastní známky, přečtené zprávy a ukázkové omluvenky v demo režimu "
@@ -10638,6 +10639,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** Odstraní účet a jen jeho data i klíče; aktivní účet nahradí jiný účet nebo demo režim. */
+    @android.annotation.SuppressLint("ApplySharedPref") // záměrně synchronní zápis
     private void removeAccount(AccountRegistry.Account target) {
         if (removingAccount) return;
         removingAccount = true;

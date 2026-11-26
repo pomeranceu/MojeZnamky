@@ -18,6 +18,15 @@ demonstrační školní účet už není potřeba. Zbývá: ≥ 11 testerů, ode
 | Obsah | `cz.bakaprumery.app`, versionCode 22, versionName 1.0.2; obsahuje demo, správu účtů, nové ikony a odkaz na moje-znamky.cz |
 | Build | testy 60/60 OK, BUILD SUCCESSFUL; v logu žádná hesla; mapping v AAB = `releases/…-vc22-mapping.txt` |
 
+
+**Úklid po vytvoření AAB vc22 (26. 11. 2026, jen v kódu – AAB v Console je starší)**
+- Přidána jednobarevná ikona (`ic_louncher_monochrome`) pro tematické ikony Androidu 13+.
+- Odstraněny duplicitní ikony menu z `drawable/` (zůstává `drawable-nodpi/`), nepoužívané výchozí
+  `ic_launcher*` a omylem pojmenovaná složka `draweble-nodpi/` – APK je menší, vzhled beze změny.
+- Záměrně synchronní `commit()` označeny `@SuppressLint("ApplySharedPref")`.
+- Ověření: čistý build, unit testy 60/60, lint 0 chyb (varování 138 → 112). Na telefonu zatím neověřeno
+  (nebyl připojen). Pro odeslání těchto změn je potřeba nový podepsaný AAB.
+
 **Implementováno**
 - Demo režim: „Vyzkoušet aplikaci bez přihlášení“ na přihlašovací obrazovce; lokální ukázkový server
   `DemoBackend` ve formátu API Bakalářů v3 → všechny obrazovky běží na skutečném kódu. Označení DEMO

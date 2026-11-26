@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Jednobarevná ikona pro „tematické ikony“ Androidu 13+ (studentská čepice nad knihou). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M54,30L82,42L54,54L26,42Z"/>
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M38,48L54,55L70,48L70,56C70,59 63,62 54,62C45,62 38,59 38,56Z"/>
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M77,44L79,44L79,56L77,56Z"/>
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M30,66L52,66C53,66 54,67 54,68C54,67 55,66 56,66L78,66L78,78L56,78C55,78 54,79 54,80C54,79 53,78 52,78L30,78Z"/>
+</vector>
