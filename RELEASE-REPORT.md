@@ -41,6 +41,7 @@ Stav: **zdrojový kód hotový a otestovaný na úrovni unit testů, buildu a li
 | Vypršelé přihlášení – výzva „Přihlásit se znovu“ jen pro daný účet | OK (simulováno příznakem) |
 | Nalezené a opravené chyby | 1) odznak nepřečtených zpráv chyběl po spuštění (starší chyba – kontrola běžela před načtením tokenu); 2) zkrácený toast u demo omluvenky; 3) zavádějící log „Odesílám omluvenku školnímu serveru“ v demu |
 | Druhé kolo (po připomínkách provozovatele) | Odhlášení z Nastavení zamrzalo (čekání na zámek přihlášení na hlavním vlákně) → **opraveno**, ověřeno: bez zamrznutí, účet a jeho data smazány, přepnutí do dema · Ikony v demu přesahovaly obrazovku → **kompaktní pruh DEMO**, ověřeno: menu se vejde celé · Seznam účtů nenabízí demo při přihlášeném účtu · Odkaz na zásady → https://moje-znamky.cz/ochrana-soukromi.html (stránka doplněna o více účtů a demo a nasazena) · **První přihlášení na čisté instalaci** ověřeno: známky, profil i rozvrh se načtou hned bez restartu |
+| Grafika (3. kolo) | Nová ikona aplikace (čepice s knihou): adaptivní ikona ověřena v launcheru Samsung (motiv neoříznutý), web moje-znamky.cz (favicony, logo, sdílecí obrázek) nasazen, Play Console: ikona + nová hlavní grafika uloženy jako koncept · Nová ikona Zpráv: bez tečky / s tečkou a počtem nepřečtených – ověřeno na telefonu v obou stavech, stejně i ve webovém demu |
 | Zatím neověřeno | druhý skutečný účet (provozovatel nepožaduje), oznámení a widget po přepnutí |
 
 **Co ještě ověřit na zařízení před vydáním 1.0.2**
