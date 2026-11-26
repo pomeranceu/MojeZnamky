@@ -83,18 +83,26 @@ Všechny deklarace v Obsahu aplikace jsou vyplněné (karta „Vyžaduje pozorno
 - Úplný popis: oprava překlepu „přináší přemohl byhled“ → „přináší přehled“; řádek „Orientační predikce
   výsledného hodnocení“ nahrazen „Vlastní známky ukážou, jak by se změnil průměr“ (predikce známky v kódu
   není, existuje jen predikce absence); doplněno „Upozornění na změny v rozvrhu“ a „Widget Novinky“.
-- Odstraněn 5. screenshot (Nastavení): zobrazoval skutečný školní server a skutečné uživatelské jméno účtu.
-  Zbývají 4 screenshoty (min. 2). Screenshoty Známky a Absence ukazují reálně vypadající známky a absenci
-  (bez jména) – doporučeno nahradit fiktivními daty.
+- Screenshoty: z konceptu odstraněny Nastavení (skutečný server a účet), Známky a Absence (skutečná data
+  žáka). V konceptu zůstávají Menu a Zprávy (bez osobních údajů; min. 2 splněno).
+- Anonymizované náhrady jsou v `play/screenshots/` (1080×2094): `02-znamky.png` (fiktivní průměry),
+  `04-absence.png` (fiktivní absence), `05-nastaveni.png` (server `bakalari.example.com`, účet `demo.zak`).
+  **Nahrát je musí člověk** – Console blokuje načtení souborů z lokálního disku přes prohlížeč v aplikaci.
 - Ikona 512×512 a hlavní grafika 1024×500 jsou nahrány. Krátký popis (53 znaků) ponechán.
+- Web v záznamu: `https://moje-znamky.cz` – ověřeno HTTPS 200. Kontaktní e-mail: rebelscore.studio@gmail.com.
+- Hodnocení obsahu IARC: Dokončeno (18. 11. 2026).
 
 ## 8. Interní a uzavřené testování (ověřeno)
 - Typ účtu: **osobní**, status obchodníka: neobchodnický subjekt. Datum založení Console nezobrazuje,
   ale Panel aplikace požadavek uzavřeného testu přímo vyžaduje → účet spadá pod pravidlo pro účty po 13. 11. 2023.
 - Interní testování: „1.0.0 – První testovací verze“ (vc 20) – **Dostupné interním testerům**, plné vydávání.
 - Nahrané balíčky: vc 19 (1.8, neaktivní), vc 20 (1.0.0, aktivní). Nejvyšší versionCode = 20 → 21 je správně.
-- Uzavřené testování: **neexistuje**; Panel: „Do uzavřeného testu musí být přihlášeno alespoň 12 testerů –
-  aktuálně přihlášeno 0“. Chybí **12 skutečných testerů** a 14 dní testu. Postup: `play/TESTING_CS.md`.
+- Uzavřené testování: kanál **„Uzavřené testování – Alpha“** připraven: přiřazen seznam „Test 1“,
+  kontakt pro zpětnou vazbu rebelscore.studio@gmail.com (uloženo). Země lze nastavit až s vydáním
+  (tlačítko je bez vydání zablokované) – plán: Česko. Vydání zatím nevytvořeno (chybí podepsaný AAB).
+- Panel: „Do uzavřeného testu musí být přihlášeno alespoň 12 testerů – aktuálně 0“. Chybí **12 testerů**
+  a 14 dní. Instrukce pro testery: `play/TESTERS_GUIDE_CS.md`; opt-in odkaz (funkční po vydání):
+  https://play.google.com/apps/testing/cz.bakaprumery.app
 
 ## 9. Produkční přístup
 Nesplněn – „Požádat o přístup k produkční verzi“ je dostupné až po 14denním uzavřeném testu s ≥ 12 testery.
@@ -105,16 +113,23 @@ Produkce: Neaktivní. Aplikace zatím nebyla odeslána ke kontrole.
 ## 11. Odkaz na Google Play
 Zatím neexistuje veřejná stránka (po publikaci: https://play.google.com/store/apps/details?id=cz.bakaprumery.app).
 
-## 12. Zbývající úkoly pro člověka
-1. **Demo účet (App access)**: původní záznam obsahoval osobní školní účet provozovatele (potvrzeno
-   26. 11. 2026). Console nedovolí smazat poslední záznam, proto byly jméno, heslo i pokyny přepsány
-   zástupnými hodnotami („Demo account (pending)“) a uloženo – osobní údaje už v Console nejsou.
-   Doporučeno: změnit heslo k tomuto školnímu účtu (bylo uložené u Googlu). Zajistit vyhrazený demo účet
-   s fiktivními daty (`play/TESTING_CS.md`) a vložit ho sem; jinak bude aplikace při kontrole zamítnuta.
-2. **Podepsat AAB**: `keystore.properties` podle `keystore.properties.example` + `scripts/build-signed-aab.ps1`.
-3. **12 skutečných testerů** (Google účty) → poslat e-maily, pak nahraju AAB do uzavřeného testu a pošlu odkaz.
-4. Nahradit screenshoty Známky/Absence fiktivními daty a doplnit screenshot Nastavení bez serveru/účtu.
-5. Po vyřešení bodu 1 odeslat 8 čekajících změn ke kontrole (Přehled publikování).
-6. Po 14 dnech testu požádat o produkční přístup (dotazník o testu).
+## 12. Zabezpečení klíčů a GitHubu (kontrola 26. 11. 2026)
+- `keystore.properties` je v `.gitignore` (ověřeno `git check-ignore`) a v repozitáři ani historii není.
+- V Gitu nejsou žádné `.jks`/`.keystore`/`.aab`/`.apk`/`local.properties`; sken historie nenašel hesla ani klíče.
+- Repozitář `MojeZnamky` je soukromý (anonymně 404).
+- Veřejný repozitář `moje-znamky-privacy`: aktuální verze je anonymní, ale **historie** (commit 2a7b139)
+  obsahuje křestní jméno provozovatele. Odstranění by vyžadovalo přepis historie a force push – nedělám
+  (zakázáno zadáním); případně řešit smazáním a novým založením repozitáře.
+
+## 13. Zbývající úkoly pro člověka
+1. **Podepsat AAB vc21**: vytvořit `keystore.properties` (šablona `keystore.properties.example`) s hesly a
+   spustit `scripts/build-signed-aab.ps1` – soubor zatím neexistuje, proto podepsaný AAB nevznikl.
+2. **12+ testerů**: získat e-maily Google účtů, přidat je do seznamu „Test 1“, rozeslat `play/TESTERS_GUIDE_CS.md`.
+3. **Nahrát 3 anonymizované screenshoty** z `play/screenshots/` do záznamu v obchodě (uložit jako koncept).
+4. **Demo účet**: poslat škole `play/DEMO_ACCOUNT_ADMIN_CS.md`; po získání vyplnit záznam „Demo account (pending)“.
+   Změnit heslo k osobnímu školnímu účtu (bylo dříve uložené u Googlu).
+5. Až budou splněny body 1–4: vytvořit vydání 1.0.1 v uzavřeném testu (země Česko) a odeslat ke kontrole
+   spolu s 8 čekajícími změnami.
+6. Po 14 dnech testu požádat o produkční přístup.
 7. Testy na zařízení: zapnout „Platforma hypervisoru Windows“ (restart) nebo připojit telefon s USB laděním.
 8. Rozhodnout o uvedení provozovatele v zásadách (bod 6).
