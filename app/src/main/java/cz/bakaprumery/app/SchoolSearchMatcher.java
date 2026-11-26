@@ -13,7 +13,7 @@ public final class SchoolSearchMatcher {
         String normalizedQuery = normalize(query).trim();
         if (normalizedName.isEmpty() || normalizedQuery.isEmpty()) return false;
 
-        String initials = initials(normalizedName);
+        String initials = initials(schoolName);
         String[] terms = normalizedQuery.split("\\s+");
         for (String term : terms) {
             if (term.isEmpty() || normalizedName.contains(term)) continue;
@@ -24,10 +24,19 @@ public final class SchoolSearchMatcher {
         return true;
     }
 
-    private static String initials(String normalizedName) {
+    /**
+     * Počáteční písmena slov, zvlášť pro každou část názvu oddělenou čárkou/středníkem
+     * ("Gymnázium Zlín, Školní" → "gz s"), aby zkratka nespojila slova z různých částí.
+     */
+    private static String initials(String schoolName) {
         StringBuilder sb = new StringBuilder();
-        for (String word : normalizedName.split(" ")) {
-            if (!word.isEmpty()) sb.append(word.charAt(0));
+        for (String part : schoolName.split("[,;()/]+")) {
+            String normalizedPart = normalize(part);
+            if (normalizedPart.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            for (String word : normalizedPart.split(" ")) {
+                if (!word.isEmpty()) sb.append(word.charAt(0));
+            }
         }
         return sb.toString();
     }

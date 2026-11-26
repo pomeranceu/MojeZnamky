@@ -37,6 +37,30 @@ public class SchoolSearchMatcherTest {
                 "Střední průmyslová škola sdělovací techniky Panská", "panska masna"));
     }
 
+    @Test public void rejectsAcronymAcrossCommaSeparatedParts() {
+        // "Zlín, Školní" jsou dvě části názvu, ne "ZŠ".
+        assertFalse(SchoolSearchMatcher.matches("Gymnázium Zlín, Školní 1", "ZŠ"));
+    }
+
+    @Test public void matchesCombinedAcronyms() {
+        assertTrue(SchoolSearchMatcher.matches(
+                "Střední odborná škola a Střední odborné učiliště, Kladno", "SOŠ a SOU Kladno"));
+    }
+
+    @Test public void matchesVosAcronym() {
+        assertTrue(SchoolSearchMatcher.matches(
+                "Vyšší odborná škola a Střední průmyslová škola elektrotechnická", "VOŠ"));
+    }
+
+    @Test public void matchesNameAlreadyAbbreviated() {
+        assertTrue(SchoolSearchMatcher.matches("SPŠ stavební Plzeň", "sps plzen"));
+    }
+
+    @Test public void nullSafe() {
+        assertFalse(SchoolSearchMatcher.matches(null, "sps"));
+        assertFalse(SchoolSearchMatcher.matches("SPŠ", null));
+    }
+
     @Test public void rejectsEmptyQuery() {
         assertFalse(SchoolSearchMatcher.matches("Gymnázium", "  "));
     }
