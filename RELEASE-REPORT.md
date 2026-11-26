@@ -39,8 +39,13 @@ Nejvyšší známý versionCode v Play: 20 (ověřit v Play Console → App bund
 Upload keystore `C:\Users\venca\Music\MojeZnámky`: PKCS12, 1 klíč `mojeznamky`, vytvořen 20. 10. 2026 – nezměněn.
 Certifikát AAB vc20 nahraného do Play: SHA-256
 `33:03:8A:27:A9:5B:B6:C4:66:EB:19:78:FA:FB:92:98:E7:9E:EC:CD:47:12:C8:A5:A9:83:FF:73:DB:9B:DD:C7`.
-**Podepsaný AAB zatím nevznikl** – potřebuje hesla v `keystore.properties` (zadává člověk);
-pak `scripts/sign-release.ps1` vše ověří. Nový klíč nebyl vytvořen.
+**Podepsaný AAB (26. 11. 2026, 04:36):** `releases/MojeZnamky-1.0.1-vc21-signed.aab` (3 934 499 B,
+SHA-256 `6ae24bb53f4a8cb70d5a415e29dba561da4417c3e49cb0e701ac66b5e4ad373c`), mapping `…-vc21-mapping.txt`.
+Ověřeno: `jarsigner` „jar verified.“, certifikát = původní upload klíč (SHA-256 výše), z AAB přečteno
+`cz.bakaprumery.app`, versionCode 21, versionName 1.0.1; build včetně 26/26 testů úspěšný; v logu žádná hesla.
+Hesla zadal člověk do lokálního okna skriptu `scripts/sign-release.ps1`. Nový klíč nebyl vytvořen.
+Předchozí „nepodepsaný“ výsledek: šlo o starý testovací build; původní skript končil předčasně kvůli
+`ErrorActionPreference=Stop` v PowerShellu 5.1 (opraveno, viz commit 1d67795).
 Závislosti (appcompat 1.6.1, material 1.10.0…) jsou starší, ale funkční; bez testu na zařízení je
 záměrně neaktualizuji.
 
@@ -122,8 +127,9 @@ Zatím neexistuje veřejná stránka (po publikaci: https://play.google.com/stor
   (zakázáno zadáním); případně řešit smazáním a novým založením repozitáře.
 
 ## 13. Zbývající úkoly pro člověka
-1. **Podepsat AAB vc21**: vytvořit `keystore.properties` (šablona `keystore.properties.example`) s hesly a
-   spustit `scripts/sign-release.ps1` – soubor zatím neexistuje, proto podepsaný AAB nevznikl.
+1. ~~Podepsat AAB vc21~~ – hotovo. **Nahrát `releases/MojeZnamky-1.0.1-vc21-signed.aab`** do kanálu
+   „Uzavřené testování – Alpha“ → Vytvořit nové vydání (uložit jako koncept; prohlížeč v aplikaci neumí
+   nahrát místní soubor a Claude v Chromu není připojený).
 2. **12+ testerů**: získat e-maily Google účtů, přidat je do seznamu „Test 1“, rozeslat `play/TESTERS_GUIDE_CS.md`.
 3. **Nahrát 3 anonymizované screenshoty** z `play/screenshots/` do záznamu v obchodě (uložit jako koncept).
 4. **Demo účet**: poslat škole `play/DEMO_ACCOUNT_ADMIN_CS.md`; po získání vyplnit záznam „Demo account (pending)“.
