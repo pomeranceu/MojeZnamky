@@ -3,8 +3,16 @@
 Datum: 26. 11. 2026 · Větve: `release/1.0.1`, `feature/1.0.2-demo-multiaccount` (GitHub `rebelscorestudio/MojeZnamky`, private)
 
 ## 0. Verze 1.0.2 – demo režim a více účtů (větev `feature/1.0.2-demo-multiaccount`)
-Stav: **zdrojový kód hotový a otestovaný na úrovni unit testů, buildu a lintu; podepsaný AAB nevznikl**
-(čeká na pokyn provozovatele). Vydání 1.0.1 v uzavřeném testu (koncept) zůstává beze změny.
+Stav: **hotovo, podepsaný AAB vytvořen a ověřen (26. 11. 2026, 21:37)** – zatím nenahrán do Play Console.
+Vydání 1.0.1 v uzavřeném testu (koncept) zůstává beze změny.
+
+| Podepsaný AAB 1.0.2 | |
+|---|---|
+| Soubor | `releases/MojeZnamky-1.0.2-vc22-signed.aab` (3 948 874 B) |
+| SHA-256 | `c4568dee2ada95e04fd106e7c5efeed5a5806ce84db548c2067545aca39d52c9` |
+| Podpis | `jarsigner` „jar verified.“, certifikát = původní upload klíč (`33:03:8A…DD:C7`) |
+| Obsah | `cz.bakaprumery.app`, versionCode 22, versionName 1.0.2; obsahuje demo, správu účtů, nové ikony a odkaz na moje-znamky.cz |
+| Build | testy 60/60 OK, BUILD SUCCESSFUL; v logu žádná hesla; mapping v AAB = `releases/…-vc22-mapping.txt` |
 
 **Implementováno**
 - Demo režim: „Vyzkoušet aplikaci bez přihlášení“ na přihlašovací obrazovce; lokální ukázkový server
