@@ -142,6 +142,17 @@ final class AccountRegistry {
     /** Žádný aktivní účet – aplikace zobrazí přihlášení (s nabídkou demo režimu). */
     void clearActive() { activeId = ""; }
 
+    /**
+     * Nové spuštění aplikace demo nepřebírá: místo dema se otevře první skutečný účet,
+     * a když žádný není, přihlášení (kde lze demo znovu zvolit). Vrací true, pokud se
+     * aktivní účet změnil a je potřeba ho uložit.
+     */
+    boolean leaveDemoOnLaunch() {
+        if (!DEMO_ID.equals(activeId)) return false;
+        activeId = accounts.isEmpty() ? "" : accounts.get(0).id;
+        return true;
+    }
+
     boolean isLegacyStorageClaimed() {
         for (Account account : accounts) if (account.usesLegacyStorage()) return true;
         return false;

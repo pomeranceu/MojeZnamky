@@ -9,7 +9,7 @@ Stav: **zdrojový kód hotový a otestovaný na úrovni unit testů, buildu a li
 **Implementováno**
 - Demo režim: „Vyzkoušet aplikaci bez přihlášení“ na přihlašovací obrazovce; lokální ukázkový server
   `DemoBackend` ve formátu API Bakalářů v3 → všechny obrazovky běží na skutečném kódu. Označení DEMO
-  v záhlaví i na hlavní stránce, „Obnovit demo data“, „Ukončit demo režim“, trvá i po restartu.
+  v záhlaví i na hlavní stránce, „Obnovit demo data“, „Ukončit demo režim“; po novém spuštění aplikace se otevře přihlášení s volbou dema (na přání provozovatele).
 - Více účtů: Nastavení → „Změnit účet“ (seznam, stav přihlášení, AKTIVNÍ/DEMO, „+ Přidat účet“,
   „Odebrat“ s potvrzením). Přepnutí bez nového přihlašování.
 - Zabezpečení relací: účet = SHA-256(server + jméno); vlastní SharedPreferences, vlastní klíč Keystore
@@ -42,6 +42,7 @@ Stav: **zdrojový kód hotový a otestovaný na úrovni unit testů, buildu a li
 | Nalezené a opravené chyby | 1) odznak nepřečtených zpráv chyběl po spuštění (starší chyba – kontrola běžela před načtením tokenu); 2) zkrácený toast u demo omluvenky; 3) zavádějící log „Odesílám omluvenku školnímu serveru“ v demu |
 | Druhé kolo (po připomínkách provozovatele) | Odhlášení z Nastavení zamrzalo (čekání na zámek přihlášení na hlavním vlákně) → **opraveno**, ověřeno: bez zamrznutí, účet a jeho data smazány, přepnutí do dema · Ikony v demu přesahovaly obrazovku → **kompaktní pruh DEMO**, ověřeno: menu se vejde celé · Seznam účtů nenabízí demo při přihlášeném účtu · Odkaz na zásady → https://moje-znamky.cz/ochrana-soukromi.html (stránka doplněna o více účtů a demo a nasazena) · **První přihlášení na čisté instalaci** ověřeno: známky, profil i rozvrh se načtou hned bez restartu |
 | Grafika (3. kolo) | Nová ikona aplikace (čepice s knihou): adaptivní ikona ověřena v launcheru Samsung (motiv neoříznutý), web moje-znamky.cz (favicony, logo, sdílecí obrázek) nasazen, Play Console: ikona + nová hlavní grafika uloženy jako koncept · Nová ikona Zpráv: bez tečky / s tečkou a počtem nepřečtených – ověřeno na telefonu v obou stavech, stejně i ve webovém demu |
+| Spuštění aplikace | Demo se při novém spuštění nepřebírá: otevře se přihlášení s tlačítkem „Vyzkoušet aplikaci bez přihlášení“ (nebo skutečný účet, pokud existuje); přepnutí účtu uvnitř aplikace demo zachová – ověřeno na telefonu, +3 unit testy (celkem 60) |
 | Zatím neověřeno | druhý skutečný účet (provozovatel nepožaduje), oznámení a widget po přepnutí |
 
 **Co ještě ověřit na zařízení před vydáním 1.0.2**

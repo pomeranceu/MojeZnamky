@@ -105,6 +105,8 @@ public class MainActivity extends AppCompatActivity {
     static final String EXTRA_OPEN_TARGET = "cz.bakaprumery.app.OPEN_TARGET";
     /** Datum yyyy-MM-dd změny v rozvrhu – rozvrh se otevře na jejím týdnu. */
     static final String EXTRA_OPEN_DATE = "cz.bakaprumery.app.OPEN_DATE";
+    /** Spuštění po přepnutí účtu uvnitř aplikace (ne nové otevření aplikace uživatelem). */
+    private static final String EXTRA_ACCOUNT_SWITCH = "cz.bakaprumery.app.ACCOUNT_SWITCH";
     private static final String TIMETABLE_CACHE_PREFIX = "timetable_cache_";
 
     // Jedna pomalá síťová operace nesmí zablokovat načítání všech ostatních stránek.
@@ -343,6 +345,12 @@ public class MainActivity extends AppCompatActivity {
         // Účet verze ≤ 1.0.1 se zapíše do seznamu účtů (bez kopírování dat); pak se otevře
         // izolované úložiště aktivního účtu s jeho vlastním šifrovacím klíčem.
         AccountStore.ensureMigrated(this);
+        // Nové spuštění aplikace (ne přepnutí účtu uvnitř aplikace ani obnova po otočení)
+        // demo nepřebírá: otevře se skutečný účet, nebo přihlášení s volbou demo režimu.
+        if (state == null && !getIntent().getBooleanExtra(EXTRA_ACCOUNT_SWITCH, false)) {
+            AccountRegistry launchRegistry = AccountStore.load(this);
+            if (launchRegistry.leaveDemoOnLaunch()) AccountStore.save(this, launchRegistry);
+        }
         account = AccountStore.active(this);
         demoMode = account != null && account.isDemo();
         prefs = AccountStore.prefs(this, account);
@@ -10707,6 +10715,7 @@ public class MainActivity extends AppCompatActivity {
         if (manager != null) manager.cancelAll();
         NewsWidget.updateAll(this);
         Intent restart = new Intent(this, MainActivity.class);
+        restart.putExtra(EXTRA_ACCOUNT_SWITCH, true);
         restart.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(restart);
         finish();

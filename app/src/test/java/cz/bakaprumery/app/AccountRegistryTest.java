@@ -139,6 +139,30 @@ public class AccountRegistryTest {
         assertNull(AccountRegistry.fromJson(null).active());
     }
 
+    @Test public void launchWithDemoAndNoAccountShowsLogin() {
+        AccountRegistry r = new AccountRegistry();
+        r.setActive(AccountRegistry.DEMO_ID);
+        assertTrue(r.leaveDemoOnLaunch());
+        assertNull(r.active());
+    }
+
+    @Test public void launchWithDemoAndRealAccountOpensRealAccount() {
+        AccountRegistry r = new AccountRegistry();
+        AccountRegistry.Account a = r.upsert(SERVER_A, "jan", "", true, 1L);
+        r.setActive(AccountRegistry.DEMO_ID);
+        assertTrue(r.leaveDemoOnLaunch());
+        assertEquals(a.id, r.activeId());
+    }
+
+    @Test public void launchWithRealAccountKeepsIt() {
+        AccountRegistry r = new AccountRegistry();
+        r.upsert(SERVER_A, "jan", "", true, 1L);
+        AccountRegistry.Account b = r.upsert(SERVER_B, "eva", "", true, 2L);
+        r.setActive(b.id);
+        assertFalse(r.leaveDemoOnLaunch());
+        assertEquals(b.id, r.activeId());
+    }
+
     @Test public void setActiveIgnoresUnknownId() {
         AccountRegistry r = new AccountRegistry();
         AccountRegistry.Account a = r.upsert(SERVER_A, "jan", "", true, 1L);

@@ -26,7 +26,7 @@ ke školnímu serveru**. Všechna data jsou smyšlená a režim neposílá žád
    (označenou DEMO/AKTIVNÍ) a tlačítkem „+ Přidat účet“.
 6. **Obnovení dat:** Nastavení → **Obnovit demo data** vrátí vlastní známky, přečtené zprávy
    a ukázkové omluvenky do původního stavu.
-7. Demo režim zůstává aktivní i po zavření a novém spuštění aplikace.
+7. Po zavření a novém spuštění se aplikace otevře na přihlášení; demo se znovu spustí tlačítkem „Vyzkoušet aplikaci bez přihlášení“. Ukázková data (např. přečtené zprávy) zůstávají zachovaná.
 
 ## Co demo režim nedělá
 - Nepřihlašuje se k Bakalářům a nepoužívá ani neukládá žádné přihlašovací údaje.
@@ -47,7 +47,7 @@ ke školnímu serveru**. Všechna data jsou smyšlená a režim neposílá žád
 > from the home menu: Známky (grades), Rozvrh (timetable, export to PDF/JPG), Zprávy (messages),
 > Absence, Pololetí (semester results) and Nastavení (settings, account switching).
 > Demo mode does not contact any school server and does not store any credentials.
-> Demo mode stays active after the app is closed and reopened.
+> After the app is closed and reopened it starts on the sign-in screen again; tap "Vyzkoušet aplikaci bez přihlášení" to return to demo mode.
 
 Doporučení: v Play Console nahradit zástupný záznam „Demo account (pending)“ tímto textem
 (volba „Je některá část aplikace omezena? → Ano“ + pokyny bez jména a hesla) – až po schválení
