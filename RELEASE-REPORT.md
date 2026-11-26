@@ -10,6 +10,22 @@ Play Console (26. 11. 2026, uloženo, neodesláno): URL zásad = https://moje-zn
 Přihlašovací údaje = „Demo mode - no login needed“ (jen pokyny k demo režimu, žádné jméno/heslo) –
 demonstrační školní účet už není potřeba. Zbývá: ≥ 11 testerů, odeslání ke kontrole, 14 dní testu.
 
+| **Nový podepsaný AAB 1.0.2 (vc23) – obsahuje úklid zdrojů** | |
+|---|---|
+| Soubor | `releases/MojeZnamky-1.0.2-vc23-signed.aab` (3 596 077 B), mapping `releases/…-vc23-mapping.txt` |
+| SHA-256 | `7d23a1d6fd608786ebda0b9837286f61815641f88693a81ed176c8d63b470c24` |
+| Podpis | `jarsigner` „jar verified.“, SHA256withRSA, certifikát = původní upload klíč (`33:03:8A…DD:C7`) |
+| Obsah | `cz.bakaprumery.app`, versionCode **23**, versionName 1.0.2 (ověřeno z AAB přes aapt2) |
+| Build | `clean test bundleRelease` bez hesel (testy 60/60), podepsáno ručně `jarsigner` v okně cmd |
+| Play Console | **zatím nenahráno** – koncept „1.0.2“ v Alpha stále obsahuje balíček 22 |
+
+> Proč vc23: Play nepřijme druhý balíček se stejným versionCode (22 už je nahraný).
+> Proč ne `scripts/sign-release.ps1`: Avast (AMSI kontrola PowerShellu) 26. 11. 2026 dvakrát ukončil okno
+> skriptu během buildu a soubor skriptu smazal (Windows ho drží ve stavu „čeká na smazání“, obnoví se z gitu
+> po restartu). Spolehlivý postup: `gradlew clean test bundleRelease` (bez hesel → nepodepsaný AAB), pak
+> `jarsigner -keystore <keystore> -storetype PKCS12 -sigalg SHA256withRSA -digestalg SHA-256
+> -signedjar …-signed.aab …-unsigned.aab mojeznamky` – heslo se zadává přímo do jarsigneru.
+
 | Podepsaný AAB 1.0.2 | |
 |---|---|
 | Soubor | `releases/MojeZnamky-1.0.2-vc22-signed.aab` (3 948 874 B) |
