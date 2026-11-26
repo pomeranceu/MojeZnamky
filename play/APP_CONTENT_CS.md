@@ -5,8 +5,7 @@ Vše níže vychází z kódu větve `release/1.0.1`. Formulář musí potvrdit 
 ## Privacy policy
 https://rebelscorestudio.github.io/moje-znamky-privacy/
 (odkaz je nově i v aplikaci: Nastavení → Zásady ochrany osobních údajů)
-**Pozor:** opravené znění je ve větvi `policy-update-1.0.1` repozitáře `moje-znamky-privacy`;
-dokud se nesloučí do `main`, veřejná stránka obsahuje starší, s kódem rozpornou verzi.
+Opravené znění (verze 1.2) je zveřejněné.
 
 ## Ads
 Neobsahuje reklamy. (Závislosti: jen AndroidX Activity, AppCompat, ConstraintLayout, Material.)

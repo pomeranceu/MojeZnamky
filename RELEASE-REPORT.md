@@ -48,8 +48,8 @@ AAB **není podepsaný** – build nemá signing config a heslo k upload keystor
 ## 6. GDPR a zásady ochrany soukromí
 - Obě URL fungují přes HTTPS (200).
 - `index.html` (adresa pro Play) **byl v rozporu s kódem**: tvrdil, že cache nejsou šifrovány, a neuváděl
-  `sluzby.bakalari.cz` ani `svatkyapi.cz`. Opraveno ve větvi **`policy-update-1.0.1`** (index = podrobné zásady,
-  doplněny změny rozvrhu a widget, odstraněna zmínka „verze 1.8“). **Nezveřejněno – čeká na sloučení do `main`.**
+  `sluzby.bakalari.cz` ani `svatkyapi.cz`. Opraveno a **zveřejněno** (sloučeno do `main`, ověřeno na GitHub Pages 26. 11. 2026, verze dokumentu 1.2):
+  index = podrobné zásady, doplněny změny rozvrhu a widget, odstraněna zmínka „verze 1.8“.
 - Provozovatel uveden jako „Fyzická osoba“: čl. 13 odst. 1 písm. a) GDPR vyžaduje totožnost správce.
   Riziko je nízké, protože RebelsCore data na svůj server nepřijímá (zpracování probíhá v zařízení),
   ale pokud by byl provozovatel považován za správce, anonymní označení **nemusí stačit**. Rozhodnutí je na
@@ -74,7 +74,7 @@ Neodesláno.
 Zatím neexistuje veřejně dostupná stránka.
 
 ## 12. Zbývající překážky (musí udělat člověk)
-1. Sloučit `policy-update-1.0.1` → `main` v `moje-znamky-privacy` (zveřejní opravené zásady).
+1. ~~Sloučit opravené zásady~~ – hotovo.
 2. Podepsat AAB: Android Studio → Build → Generate Signed App Bundle → existující keystore → release
    (nebo přidat `keystore.properties` mimo Git).
 3. Přihlásit Play Console (v prohlížeči) – ověřit typ účtu, datum založení a upozornění.
