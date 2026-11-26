@@ -40,7 +40,8 @@ Stav: **zdrojový kód hotový a otestovaný na úrovni unit testů, buildu a li
 | Seznam účtů (stav „Přihlášen“, AKTIVNÍ/DEMO) a dialog „+ Přidat účet“, katalog škol z dema | OK |
 | Vypršelé přihlášení – výzva „Přihlásit se znovu“ jen pro daný účet | OK (simulováno příznakem) |
 | Nalezené a opravené chyby | 1) odznak nepřečtených zpráv chyběl po spuštění (starší chyba – kontrola běžela před načtením tokenu); 2) zkrácený toast u demo omluvenky; 3) zavádějící log „Odesílám omluvenku školnímu serveru“ v demu |
-| Zatím neověřeno | druhý skutečný účet (přidání, přepínání, izolace dat), odebrání účtu v UI, oznámení a widget po přepnutí |
+| Druhé kolo (po připomínkách provozovatele) | Odhlášení z Nastavení zamrzalo (čekání na zámek přihlášení na hlavním vlákně) → **opraveno**, ověřeno: bez zamrznutí, účet a jeho data smazány, přepnutí do dema · Ikony v demu přesahovaly obrazovku → **kompaktní pruh DEMO**, ověřeno: menu se vejde celé · Seznam účtů nenabízí demo při přihlášeném účtu · Odkaz na zásady → https://moje-znamky.cz/ochrana-soukromi.html (stránka doplněna o více účtů a demo a nasazena) · **První přihlášení na čisté instalaci** ověřeno: známky, profil i rozvrh se načtou hned bez restartu |
+| Zatím neověřeno | druhý skutečný účet (provozovatel nepožaduje), oznámení a widget po přepnutí |
 
 **Co ještě ověřit na zařízení před vydáním 1.0.2**
 1. Dva skutečné účty: přidání, přepínání, izolace dat, odebrání, oznámení a widget po přepnutí.
@@ -131,7 +132,7 @@ záměrně neaktualizuji.
 Všechny deklarace v Obsahu aplikace jsou vyplněné (karta „Vyžaduje pozornost“ je prázdná).
 | Položka | Stav v Console | Soulad s kódem |
 |---|---|---|
-| Zásady ochrany soukromí | `https://rebelscorestudio.github.io/moje-znamky-privacy/` | OK (verze 1.2 zveřejněna, odkaz i v aplikaci od 1.0.1) |
+| Zásady ochrany soukromí | `https://rebelscorestudio.github.io/moje-znamky-privacy/` | OK (verze 1.2 zveřejněna, odkaz i v aplikaci od 1.0.1). **Od 1.0.2 aplikace odkazuje na https://moje-znamky.cz/ochrana-soukromi.html – stejnou adresu je nutné nastavit i v Play Console spolu s vydáním 1.0.2.** |
 | Zabezpečení údajů | Shromažďuje: ID uživatelů, Jiné zprávy v aplikaci; nesdílí; šifrováno při přenosu; účty nelze vytvořit, přihlášení účty vytvořenými školou; žádost o smazání: Ne | OK – známky/rozvrh se jen stahují ze školního serveru, ze zařízení neodcházejí, proto nejsou „shromažďované“ |
 | Cílové publikum | 6–17 let → platí zásady pro rodiny | Aplikace je splňuje (bez reklam, analytiky a SDK třetích stran) |
 | Přihlašovací údaje (App access) | Omezený přístup: Ano; záznam „Demo account (pending)“ se zástupnými hodnotami | **Chybí demo účet** – viz bod 12 |
