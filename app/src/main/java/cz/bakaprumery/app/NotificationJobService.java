@@ -64,6 +64,10 @@ public class NotificationJobService extends JobService {
     // Periodická úloha slouží jen jako záloha, kdyby jednorázová úloha nebyla obnovena.
     private static final int PERIODIC_JOB_ID = 48150;
     private static final int FOLLOW_UP_JOB_ID = 48151;
+    // Okamžitá kontrola spouštěná budíkem. Expedited job má vlastní kvótu a v Doze
+    // ani v nízkých standby skupinách se neodkládá o hodiny jako běžné úlohy.
+    private static final int EXPEDITED_JOB_ID = 48152;
+    private static final int ALARM_REQUEST_CODE = 48170;
     private static final long CHECK_INTERVAL_MS = 15L * 60L * 1000L;
     private static final long WATCHDOG_INTERVAL_MS = 6L * 60L * 60L * 1000L;
     private static final long WATCHDOG_FLEX_MS = 60L * 60L * 1000L;
@@ -82,6 +86,8 @@ public class NotificationJobService extends JobService {
 
     private static final int GRADE_NOTIFICATION_ID = 48160;
     private static final int MESSAGE_NOTIFICATION_ID = 48161;
+    private static final int TIMETABLE_NOTIFICATION_ID = 48162;
+    private static final String CHANNEL_TIMETABLE = "baka_timetable_changes";
     private static final String CHANNEL_GRADES = "baka_new_grades";
     private static final String CHANNEL_MESSAGES = "baka_new_messages";
 
@@ -114,13 +120,14 @@ public class NotificationJobService extends JobService {
         if (!hasExpectedWatchdogJob(scheduler)) {
             schedulePeriodic(context, scheduler);
         }
+        long lastAttempt = prefs.getLong(LAST_ATTEMPT_KEY, 0L);
+        long delay = lastAttempt <= 0L
+                ? 0L
+                : Math.max(0L, CHECK_INTERVAL_MS - Math.max(0L, System.currentTimeMillis() - lastAttempt));
         if (!hasJob(scheduler, FOLLOW_UP_JOB_ID) && !CHECK_IN_PROGRESS.get()) {
-            long lastAttempt = prefs.getLong(LAST_ATTEMPT_KEY, 0L);
-            long delay = lastAttempt <= 0L
-                    ? 0L
-                    : Math.max(0L, CHECK_INTERVAL_MS - Math.max(0L, System.currentTimeMillis() - lastAttempt));
             scheduleOneShot(context, scheduler, delay);
         }
+        if (!hasAlarm(context)) scheduleAlarm(context, Math.max(delay, 60_000L));
     }
 
     /** Zapne plánování a při runInitialCheck=true naplánuje kontrolu hned. */
@@ -159,6 +166,7 @@ public class NotificationJobService extends JobService {
         if (!hasExpectedWatchdogJob(scheduler)) {
             schedulePeriodic(context, scheduler);
         }
+        if (!hasAlarm(context)) scheduleAlarm(context, CHECK_INTERVAL_MS);
 
         if (runInitialCheck) {
             // Nezastavuj kontrolu, která už právě běží; její dokončení naplánuje další běh.
@@ -207,14 +215,16 @@ public class NotificationJobService extends JobService {
             if (scheduler != null) {
                 scheduler.cancel(PERIODIC_JOB_ID);
                 scheduler.cancel(FOLLOW_UP_JOB_ID);
+                scheduler.cancel(EXPEDITED_JOB_ID);
             }
         }
+        android.app.AlarmManager alarms =
+                (android.app.AlarmManager) context.getSystemService(ALARM_SERVICE);
+        if (alarms != null) alarms.cancel(alarmIntent(context, PendingIntent.FLAG_UPDATE_CURRENT));
         NotificationManager manager =
                 (NotificationManager) context.getSystemService(NOTIFICATION_SERVICE);
-        if (manager != null) {
-            manager.cancel(GRADE_NOTIFICATION_ID);
-            manager.cancel(MESSAGE_NOTIFICATION_ID);
-        }
+        // Oznámení obsahují známky a nadpisy zpráv, po odhlášení je proto smažeme všechna.
+        if (manager != null) manager.cancelAll();
     }
 
     private static boolean hasExpectedWatchdogJob(JobScheduler scheduler) {
@@ -243,6 +253,62 @@ public class NotificationJobService extends JobService {
             Log.w(TAG, "Nepodařilo se zjistit naplánované úlohy.", e);
         }
         return false;
+    }
+
+    /** Budík kontroly: spustí okamžitou kontrolu a naplánuje další budík. */
+    static void onAlarm(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        if (!prefs.getBoolean(ENABLED_KEY, false) || empty(prefs.getString(TOKEN_KEY, null))) {
+            cancel(context);
+            return;
+        }
+        // Další budík nastavíme hned, aby řetěz nepřerušil ani pád kontroly.
+        scheduleAlarm(context, CHECK_INTERVAL_MS);
+        if (CHECK_IN_PROGRESS.get()) return;
+        JobScheduler scheduler = (JobScheduler) context.getSystemService(JOB_SCHEDULER_SERVICE);
+        if (scheduler == null) return;
+        ComponentName component = new ComponentName(context, NotificationJobService.class);
+        try {
+            JobInfo job = new JobInfo.Builder(EXPEDITED_JOB_ID, component)
+                    .setExpedited(true)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .build();
+            if (scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS) return;
+        } catch (Exception e) {
+            // Vyčerpaná kvóta okamžitých úloh – níže použijeme běžnou úlohu.
+            Log.w(TAG, "Okamžitou kontrolu se nepodařilo naplánovat: " + e.getClass().getSimpleName());
+        }
+        scheduler.cancel(FOLLOW_UP_JOB_ID);
+        scheduleOneShot(context, scheduler, 0L);
+    }
+
+    /**
+     * setAndAllowWhileIdle zazvoní i v režimu Doze (nepřesně, nejvýš zhruba jednou za 9–15 min)
+     * a nepotřebuje oprávnění k přesným budíkům. Běžné úlohy JobScheduleru Android u málo
+     * otevíraných aplikací odkládá i o celý den.
+     */
+    private static void scheduleAlarm(Context context, long delayMs) {
+        android.app.AlarmManager alarms =
+                (android.app.AlarmManager) context.getSystemService(ALARM_SERVICE);
+        if (alarms == null) return;
+        try {
+            alarms.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                    android.os.SystemClock.elapsedRealtime() + Math.max(0L, delayMs),
+                    alarmIntent(context, PendingIntent.FLAG_UPDATE_CURRENT));
+        } catch (Exception e) {
+            Log.w(TAG, "Budík kontroly se nepodařilo nastavit: " + e.getClass().getSimpleName());
+        }
+    }
+
+    private static boolean hasAlarm(Context context) {
+        return alarmIntent(context, PendingIntent.FLAG_NO_CREATE) != null;
+    }
+
+    private static PendingIntent alarmIntent(Context context, int flags) {
+        Intent intent = new Intent(context, NotificationAlarmReceiver.class)
+                .setAction(NotificationAlarmReceiver.ACTION_CHECK);
+        return PendingIntent.getBroadcast(context, ALARM_REQUEST_CODE, intent,
+                flags | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private static boolean schedulePeriodic(Context context, JobScheduler scheduler) {
@@ -313,6 +379,15 @@ public class NotificationJobService extends JobService {
         if (!empty(deliveryFailure)) result.append("\nPoslední chyba oznámení: ").append(deliveryFailure);
         result.append("\nPlánovaná kontrola: ").append(pendingJobState(context, FOLLOW_UP_JOB_ID));
         result.append("\nZáložní kontrola: ").append(pendingJobState(context, PERIODIC_JOB_ID));
+        result.append("\nBudík kontroly: ").append(hasAlarm(context) ? "nastaven" : "není nastaven");
+        result.append("\nOptimalizace baterie: ")
+                .append(isIgnoringBatteryOptimizations(context) ? "vypnuta (kontroly bez omezení)" : "zapnuta (Android může kontroly odkládat)");
+        if (Build.VERSION.SDK_INT >= 28) {
+            android.app.usage.UsageStatsManager usage = (android.app.usage.UsageStatsManager)
+                    context.getSystemService(Context.USAGE_STATS_SERVICE);
+            if (usage != null) result.append("\nSkupina aplikace v Androidu: ")
+                    .append(standbyBucketLabel(usage.getAppStandbyBucket()));
+        }
         return result.toString();
     }
 
@@ -360,6 +435,23 @@ public class NotificationJobService extends JobService {
         if (reason == JobScheduler.PENDING_JOB_REASON_USER) return "omezení uživatelem";
         if (reason == JobScheduler.PENDING_JOB_REASON_UNDEFINED) return "neznámý důvod";
         return "důvod " + reason;
+    }
+
+    static boolean isIgnoringBatteryOptimizations(Context context) {
+        android.os.PowerManager power =
+                (android.os.PowerManager) context.getSystemService(POWER_SERVICE);
+        return power != null && power.isIgnoringBatteryOptimizations(context.getPackageName());
+    }
+
+    private static String standbyBucketLabel(int bucket) {
+        switch (bucket) {
+            case android.app.usage.UsageStatsManager.STANDBY_BUCKET_ACTIVE: return "aktivní";
+            case android.app.usage.UsageStatsManager.STANDBY_BUCKET_WORKING_SET: return "často používaná";
+            case android.app.usage.UsageStatsManager.STANDBY_BUCKET_FREQUENT: return "občas používaná";
+            case android.app.usage.UsageStatsManager.STANDBY_BUCKET_RARE: return "zřídka používaná (kontroly výrazně omezeny)";
+            case android.app.usage.UsageStatsManager.STANDBY_BUCKET_RESTRICTED: return "omezená (kontroly nejvýš jednou denně)";
+            default: return "skupina " + bucket;
+        }
     }
 
     private static String formatTime(long timestamp) {
@@ -410,8 +502,9 @@ public class NotificationJobService extends JobService {
                                 if (!hasJob(scheduler, FOLLOW_UP_JOB_ID)) {
                                     scheduleOneShot(NotificationJobService.this, scheduler, RETRY_BACKOFF_MS);
                                 }
-                            } else if (!retry && params.getJobId() == FOLLOW_UP_JOB_ID) {
-                                // Aktuální jednorázová úloha už byla dokončena; vytvoř její další běh.
+                            } else if (!retry && (params.getJobId() == FOLLOW_UP_JOB_ID
+                                    || params.getJobId() == EXPEDITED_JOB_ID)) {
+                                // Kontrola proběhla; záložní jednorázovou úlohu posuneme o celý interval.
                                 scheduleOneShot(NotificationJobService.this, scheduler, CHECK_INTERVAL_MS);
                             } else if (!retry && !hasJob(scheduler, FOLLOW_UP_JOB_ID)) {
                                 // Záložní úloha doplní jednorázovou kontrolu jen tehdy, když chybí.
@@ -441,7 +534,8 @@ public class NotificationJobService extends JobService {
         if (!prefs.getBoolean(ENABLED_KEY, false)) return;
 
         long attemptTime = System.currentTimeMillis();
-        String trigger = jobId == FOLLOW_UP_JOB_ID ? "plánovaná kontrola" : "záložní kontrola";
+        String trigger = jobId == EXPEDITED_JOB_ID ? "budík (okamžitá kontrola)"
+                : jobId == FOLLOW_UP_JOB_ID ? "plánovaná kontrola" : "záložní kontrola";
         prefs.edit()
                 .putLong(LAST_ATTEMPT_KEY, attemptTime)
                 .putString(LAST_TRIGGER_KEY, trigger)
@@ -568,6 +662,43 @@ public class NotificationJobService extends JobService {
                 appendError(errors, "Zprávy", "oznámení se nepodařilo předat Androidu");
                 prefs.edit().putString(LAST_DELIVERY_FAILURE_KEY, "Zprávy a nástěnka").apply();
             }
+        }
+
+        // Změny v rozvrhu (suplování, odpadlé hodiny…) – aktuální a příští týden, jen ode dneška.
+        try {
+            java.time.LocalDate today = java.time.LocalDate.now();
+            JSONObject thisWeek = requestJson("GET", server + "/api/3/timetable/actual?date="
+                    + today, accessToken, null);
+            JSONObject nextWeek = requestJson("GET", server + "/api/3/timetable/actual?date="
+                    + today.plusDays(7), accessToken, null);
+
+            ArrayList<NoticeItem> current = new ArrayList<>();
+            for (JSONObject week : new JSONObject[]{thisWeek, nextWeek}) {
+                for (TimetableDigest.Change change : TimetableDigest.changes(
+                        week, today.toString(), today.plusDays(1).toString())) {
+                    current.add(new NoticeItem(sha256(change.identity), KIND_TIMETABLE,
+                            change.title, change.text, change.date));
+                }
+            }
+            String seenKey = "notif_known_timetable_" + account;
+            String baselineKey = "notif_baseline_timetable_" + account;
+            List<NoticeItem> fresh = findFreshItems(prefs, seenKey, baselineKey, current);
+            if (canDeliverNotifications && !fresh.isEmpty()) {
+                if (postItemNotifications(fresh, CHANNEL_TIMETABLE, TIMETABLE_NOTIFICATION_ID,
+                        "Změny v rozvrhu")) {
+                    if (!commitDeliveredItems(prefs, seenKey, fresh)) {
+                        shouldRetry = true;
+                        appendError(errors, "Rozvrh", "historii oznámení se nepodařilo uložit");
+                    }
+                } else {
+                    shouldRetry = true;
+                    appendError(errors, "Rozvrh", "oznámení se nepodařilo předat Androidu");
+                }
+            }
+        } catch (Exception e) {
+            shouldRetry = true;
+            appendError(errors, "Rozvrh", safeError(e));
+            Log.w(TAG, "Kontrola změn rozvrhu selhala: " + safeError(e));
         }
 
         SharedPreferences.Editor diagnostic = prefs.edit();
@@ -697,8 +828,13 @@ public class NotificationJobService extends JobService {
         return new JSONObject(response.toString());
     }
 
+    /** Známky předmětů z poslední kontroly – pro „průměr před → po“ v oznámení. */
+    private final java.util.Map<String, List<GradeAverage.Entry>> gradeEntriesBySubject =
+            new java.util.HashMap<>();
+
     private List<NoticeItem> collectGrades(JSONObject response) throws Exception {
         ArrayList<NoticeItem> items = new ArrayList<>();
+        gradeEntriesBySubject.clear();
         JSONArray subjects = response.optJSONArray("Subjects");
         if (subjects == null) throw new Exception("Odpověď neobsahuje Subjects.");
         for (int i = 0; i < subjects.length(); i++) {
@@ -708,6 +844,8 @@ public class NotificationJobService extends JobService {
             String subjectName = subject == null ? "Předmět" : subject.optString("Name", "Předmět");
             JSONArray marks = subjectData.optJSONArray("Marks");
             if (marks == null) continue;
+            List<GradeAverage.Entry> entries = new ArrayList<>();
+            gradeEntriesBySubject.put(subjectName, entries);
             for (int j = 0; j < marks.length(); j++) {
                 JSONObject mark = marks.optJSONObject(j);
                 if (mark == null) continue;
@@ -721,9 +859,13 @@ public class NotificationJobService extends JobService {
                             + "|" + first(mark, "Weight");
                 String value = first(mark, "MarkText", "Value");
                 String caption = first(mark, "Caption");
-                String display = subjectName + (empty(value) ? "" : " – " + value)
-                        + (empty(caption) ? "" : " · " + caption);
-                items.add(new NoticeItem(sha256(identity), display));
+                String theme = first(mark, "Theme");
+                String detail = !empty(caption) ? caption : (!empty(theme) ? theme : "Nová známka");
+                String key = sha256(identity);
+                entries.add(new GradeAverage.Entry(key, value,
+                        mark.optDouble("Weight", 1), mark.optBoolean("IsPoints", false)));
+                items.add(new NoticeItem(key, KIND_GRADE,
+                        subjectName + (empty(value) ? "" : " – " + value), detail, subjectName));
             }
         }
         return items;
@@ -745,9 +887,10 @@ public class NotificationJobService extends JobService {
             String identity = !empty(id)
                     ? source + "|id|" + id
                     : source + "|" + title + "|" + sent + "|" + senderName + "|" + body;
-            String display = source + ": " + (empty(title) ? "Nová zpráva" : title)
-                    + (empty(senderName) ? "" : " · " + senderName);
-            items.add(new NoticeItem(sha256(identity), display));
+            String kind = "Nástěnka".equals(source) ? KIND_BOARD : KIND_RECEIVED;
+            items.add(new NoticeItem(sha256(identity), kind,
+                    empty(title) ? "Nová zpráva" : title,
+                    source + (empty(senderName) ? "" : " · " + senderName)));
         }
         return items;
     }
@@ -821,38 +964,34 @@ public class NotificationJobService extends JobService {
         return SecurePreferences.putString(this, prefs, seenKey, saved.toString());
     }
 
+    /** Nejvýš tolik samostatných oznámení najednou; zbytek shrne souhrnné oznámení skupiny. */
+    private static final int MAX_SINGLE_NOTIFICATIONS = 6;
+
     private boolean postGradesNotification(List<NoticeItem> fresh) {
-        StringBuilder text = new StringBuilder();
-        int limit = Math.min(fresh.size(), 3);
-        for (int i = 0; i < limit; i++) {
-            if (i > 0) text.append(" • ");
-            text.append(fresh.get(i).display);
+        // K popisu známky přidáme změnu průměru předmětu, např. „průměr 1,80 → 2,10“.
+        Set<String> freshKeys = new java.util.HashSet<>(keysOf(fresh));
+        ArrayList<NoticeItem> withAverage = new ArrayList<>();
+        for (NoticeItem item : fresh) {
+            List<GradeAverage.Entry> entries = gradeEntriesBySubject.get(item.group);
+            String average = entries == null ? "" : GradeAverage.change(entries, freshKeys);
+            withAverage.add(empty(average) ? item : new NoticeItem(item.key, item.kind,
+                    item.title, item.text + " · " + average, item.group));
         }
-        if (fresh.size() > limit) text.append(" • +").append(fresh.size() - limit).append(" dalších");
-        return postNotification(GRADE_NOTIFICATION_ID, CHANNEL_GRADES,
-                android.R.drawable.ic_menu_edit,
-                fresh.size() == 1 ? "Nová známka" : "Nové známky",
-                text.toString(), Notification.CATEGORY_STATUS);
+        return postItemNotifications(withAverage, CHANNEL_GRADES, GRADE_NOTIFICATION_ID, "Nové známky");
     }
 
     private boolean postMessagesNotification(List<NoticeItem> fresh) {
-        StringBuilder text = new StringBuilder();
-        int limit = Math.min(fresh.size(), 2);
-        for (int i = 0; i < limit; i++) {
-            if (i > 0) text.append(" • ");
-            text.append(fresh.get(i).display);
-        }
-        if (fresh.size() > limit) text.append(" • +").append(fresh.size() - limit).append(" dalších");
-        return postNotification(MESSAGE_NOTIFICATION_ID, CHANNEL_MESSAGES,
-                android.R.drawable.ic_dialog_email,
-                fresh.size() == 1 ? "Nová zpráva" : "Nové zprávy",
-                text.toString(), Notification.CATEGORY_MESSAGE);
+        return postItemNotifications(fresh, CHANNEL_MESSAGES, MESSAGE_NOTIFICATION_ID, "Nové zprávy");
     }
 
+    /**
+     * Každá nová známka / zpráva dostane vlastní oznámení s předmětem a známkou nebo nadpisem zprávy.
+     * Na zamčené obrazovce se ukáže jen obecná verze bez obsahu (setPublicVersion).
+     */
     // Oprávnění POST_NOTIFICATIONS ověřujeme v notificationsAllowed() hned na začátku metody.
     @SuppressLint("MissingPermission")
-    private boolean postNotification(int notificationId, String channelId, int icon,
-                                     String title, String text, String category) {
+    private boolean postItemNotifications(List<NoticeItem> fresh, String channelId,
+                                          int summaryId, String pluralTitle) {
         if (!notificationsAllowed()) {
             Log.i(TAG, "Oznámení Androidu nejsou povolena; položky zůstávají neoznámené.");
             return false;
@@ -860,58 +999,131 @@ public class NotificationJobService extends JobService {
         NotificationManager manager =
                 (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (manager == null) return false;
+        ensureChannel(manager, channelId);
 
-        // Obsah známek a zpráv se v oznámeních nikdy nezobrazuje,
-        // ani pokud má starší instalace uloženou volbu náhledu.
-        String privateText = CHANNEL_GRADES.equals(channelId)
-                ? "V aplikaci je nová známka. Otevři Moje Známky pro podrobnosti."
-                : "V aplikaci je nová zpráva nebo oznámení. Otevři Moje Známky pro podrobnosti.";
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            String channelName = CHANNEL_GRADES.equals(channelId) ? "Nové známky" : "Nové zprávy a nástěnka";
-            NotificationChannel channel = new NotificationChannel(
-                    channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT);
-            channel.setDescription(CHANNEL_GRADES.equals(channelId)
-                    ? "Upozornění na nově přidané známky v Bakalářích."
-                    : "Upozornění na nové přijaté zprávy a oznámení nástěnky.");
-            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-            manager.createNotificationChannel(channel);
-        }
-
-        Intent openApp = new Intent(this, MainActivity.class);
-        openApp.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23) pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
-        PendingIntent pendingIntent = PendingIntent.getActivity(
-                this, notificationId, openApp, pendingFlags);
-
-        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? new Notification.Builder(this, channelId)
-                : new Notification.Builder(this);
-        builder.setSmallIcon(icon)
-                .setContentTitle(title)
-                .setContentText(privateText)
-                .setStyle(new Notification.BigTextStyle().bigText(privateText))
-                .setContentIntent(pendingIntent)
-                .setAutoCancel(true)
-                .setCategory(category)
-                .setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setPriority(Notification.PRIORITY_DEFAULT)
-                .setWhen(System.currentTimeMillis());
-        Notification publicVersion = new Notification.Builder(this)
-                .setSmallIcon(icon)
-                .setContentTitle(title)
-                .setContentText("Otevři aplikaci pro podrobnosti.")
-                .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .build();
-        builder.setPublicVersion(publicVersion);
+        String group = getPackageName() + "." + channelId;
+        int shown = Math.min(fresh.size(), MAX_SINGLE_NOTIFICATIONS);
         try {
-            manager.notify(notificationId, builder.build());
+            for (int i = 0; i < shown; i++) {
+                NoticeItem item = fresh.get(i);
+                int id = itemNotificationId(item);
+                manager.notify(id, buildItemNotification(item, channelId, group, id).build());
+            }
+            if (fresh.size() > 1) {
+                NoticeItem firstItem = fresh.get(0);
+                Notification.InboxStyle inbox = new Notification.InboxStyle();
+                for (int i = 0; i < shown; i++) inbox.addLine(fresh.get(i).title);
+                if (fresh.size() > shown) inbox.setSummaryText("+" + (fresh.size() - shown) + " dalších");
+                Notification.Builder summary = newBuilder(channelId)
+                        .setSmallIcon(smallIconFor(firstItem.kind))
+                        .setColor(colorFor(firstItem.kind))
+                        .setContentTitle(pluralTitle + " (" + fresh.size() + ")")
+                        .setContentText(firstItem.title)
+                        .setStyle(inbox)
+                        .setGroup(group)
+                        .setGroupSummary(true)
+                        .setContentIntent(openIntent(this, firstItem.kind, summaryId, firstItem.group))
+                        .setAutoCancel(true)
+                        .setVisibility(Notification.VISIBILITY_PRIVATE)
+                        .setPublicVersion(publicVersion(firstItem.kind, channelId, pluralTitle));
+                manager.notify(summaryId, summary.build());
+            }
+            NewsWidget.add(this, fresh);
             return true;
         } catch (SecurityException | IllegalArgumentException e) {
             Log.w(TAG, "Android oznámení nepřijal; položka zůstává neoznámená.", e);
             return false;
         }
+    }
+
+    private Notification.Builder buildItemNotification(NoticeItem item, String channelId,
+                                                       String group, int requestCode) {
+        boolean grade = KIND_GRADE.equals(item.kind);
+        boolean timetable = KIND_TIMETABLE.equals(item.kind);
+        return newBuilder(channelId)
+                .setSmallIcon(smallIconFor(item.kind))
+                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(getResources(),
+                        grade ? R.drawable.ic_nav_grades
+                                : timetable ? R.drawable.ic_nav_timetable : R.drawable.ic_nav_messages))
+                .setColor(colorFor(item.kind))
+                // Záhlaví oznámení: „MojeZnamky · Známka / Přijatá zpráva / Nástěnka“.
+                .setSubText(kindLabel(item.kind))
+                .setContentTitle(item.title)
+                .setContentText(item.text)
+                .setStyle(new Notification.BigTextStyle().bigText(item.text))
+                .setContentIntent(openIntent(this, item.kind, requestCode, item.group))
+                .setAutoCancel(true)
+                .setCategory(grade || timetable ? Notification.CATEGORY_STATUS : Notification.CATEGORY_MESSAGE)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicVersion(item.kind, channelId,
+                        grade ? "Nová známka" : timetable ? "Změna v rozvrhu" : "Nová zpráva"))
+                .setGroup(group)
+                .setWhen(System.currentTimeMillis())
+                .setShowWhen(true);
+    }
+
+    /** Verze pro zamčenou obrazovku – bez předmětu, známky i nadpisu zprávy. */
+    private Notification publicVersion(String kind, String channelId, String title) {
+        return newBuilder(channelId)
+                .setSmallIcon(smallIconFor(kind))
+                .setColor(colorFor(kind))
+                .setSubText(kindLabel(kind))
+                .setContentTitle(title)
+                .setContentText("Odemkni telefon pro podrobnosti.")
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .build();
+    }
+
+    /** Klepnutí otevře Nedávné známky, záložku Přijaté / Nástěnka, nebo týden v rozvrhu se změnou. */
+    static PendingIntent openIntent(Context context, String kind, int requestCode, String group) {
+        Intent open = new Intent(context, MainActivity.class);
+        open.putExtra(MainActivity.EXTRA_OPEN_TARGET, kind);
+        if (KIND_TIMETABLE.equals(kind)) open.putExtra(MainActivity.EXTRA_OPEN_DATE, group);
+        open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(context, requestCode, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private Notification.Builder newBuilder(String channelId) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, channelId)
+                : new Notification.Builder(this);
+    }
+
+    private void ensureChannel(NotificationManager manager, String channelId) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        boolean grades = CHANNEL_GRADES.equals(channelId);
+        boolean timetable = CHANNEL_TIMETABLE.equals(channelId);
+        NotificationChannel channel = new NotificationChannel(channelId,
+                grades ? "Nové známky" : timetable ? "Změny v rozvrhu" : "Nové zprávy a nástěnka",
+                NotificationManager.IMPORTANCE_DEFAULT);
+        channel.setDescription(grades
+                ? "Upozornění na nově přidané známky v Bakalářích."
+                : timetable ? "Suplování, odpadlé a přidané hodiny a změny učeben ode dneška."
+                : "Upozornění na nové přijaté zprávy a oznámení nástěnky.");
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        manager.createNotificationChannel(channel);
+    }
+
+    /** Stabilní ID podle položky, ať se stejná známka nepřepíše jinou; mimo rozsah souhrnných ID. */
+    private static int itemNotificationId(NoticeItem item) {
+        return 0x10000000 | (item.key.hashCode() & 0x0FFFFFFF);
+    }
+
+    private static int smallIconFor(String kind) {
+        if (KIND_GRADE.equals(kind)) return R.drawable.ic_notif_grade;
+        return KIND_TIMETABLE.equals(kind) ? R.drawable.ic_notif_timetable : R.drawable.ic_notif_message;
+    }
+
+    static int colorFor(String kind) {
+        if (KIND_GRADE.equals(kind)) return 0xFF3D6FE0;
+        return KIND_TIMETABLE.equals(kind) ? 0xFFE0562F : 0xFFE3A21A;
+    }
+
+    static String kindLabel(String kind) {
+        if (KIND_GRADE.equals(kind)) return "Známka";
+        if (KIND_TIMETABLE.equals(kind)) return "Rozvrh";
+        return KIND_BOARD.equals(kind) ? "Nástěnka" : "Přijatá zpráva";
     }
 
     private boolean notificationsAllowed() {
@@ -920,7 +1132,7 @@ public class NotificationJobService extends JobService {
     }
 
     /** Vrací konkrétní důvod, proč Android aktuálně nemůže zobrazit oznámení. */
-    private static String notificationUnavailableReason(Context context, SharedPreferences prefs) {
+    static String notificationUnavailableReason(Context context, SharedPreferences prefs) {
         if (!prefs.getBoolean(ENABLED_KEY, false)) return "upozornění jsou vypnutá v aplikaci";
         if (Build.VERSION.SDK_INT >= 33
                 && context.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
@@ -986,9 +1198,23 @@ public class NotificationJobService extends JobService {
 
     private static boolean empty(String value) { return value == null || value.trim().isEmpty(); }
 
-    private static final class NoticeItem {
+    static final String KIND_GRADE = "grade";
+    static final String KIND_RECEIVED = "received";
+    static final String KIND_BOARD = "board";
+    static final String KIND_TIMETABLE = "timetable";
+
+    static final class NoticeItem {
         final String key;
-        final String display;
-        NoticeItem(String key, String display) { this.key = key; this.display = display; }
+        final String kind;   // KIND_GRADE / KIND_RECEIVED / KIND_BOARD – určuje ikonu a kam oznámení vede
+        final String title;  // známka: „Předmět – 1“, zpráva: nadpis zprávy
+        final String text;   // známka: popis, zpráva: „Přijatá zpráva · odesílatel“
+        final String group;  // známka: předmět, změna rozvrhu: datum yyyy-MM-dd, jinak ""
+        NoticeItem(String key, String kind, String title, String text) {
+            this(key, kind, title, text, "");
+        }
+        NoticeItem(String key, String kind, String title, String text, String group) {
+            this.key = key; this.kind = kind; this.title = title; this.text = text;
+            this.group = group == null ? "" : group;
+        }
     }
 }

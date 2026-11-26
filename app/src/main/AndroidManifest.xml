@@ -24,6 +24,28 @@
             android:enabled="true"
             android:exported="true" />
 
+        <!-- Budík kontroly oznámení + obnova plánu po restartu / aktualizaci aplikace. -->
+        <receiver
+            android:name=".NotificationAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Widget „Novinky“ na plochu (exported kvůli launcheru, jinou akci nepřijímá). -->
+        <receiver
+            android:name=".NewsWidget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_news_info" />
+        </receiver>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

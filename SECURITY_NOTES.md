@@ -28,7 +28,7 @@ Bezpečnostní změny byly původně připraveny v iteraci 1.8. Aktuální slou�
 - Po úspěšném běhu se plánuje další jednorázová kontrola přibližně za 15 minut; šestihodinová periodická úloha slouží jako záloha.
 - Při síťové chybě se neúspěšná úloha opakuje podle systémového backoffu.
 - Nová položka se uloží do historie jako oznámená až poté, co `NotificationManager.notify()` proběhne bez chyby. Při selhání zůstane položka nová a další kontrola ji může zkusit oznámit znovu.
-- Výchozí nastavení skrývá obsah zpráv a známek. Uživatel může v nastavení aplikace povolit náhledy.
+- Oznámení po odemčení ukazují předmět a známku, resp. nadpis a odesílatele zprávy. Na zamčené obrazovce se zobrazí jen obecná verze („Nová známka“ / „Nová zpráva“) bez obsahu (`VISIBILITY_PRIVATE` + `setPublicVersion`). Po odhlášení se všechna oznámení aplikace smažou.
 - Diagnostika uvádí stav oprávnění a kanálů oznámení a na podporovaných verzích Androidu i důvod, proč JobScheduler úlohu zatím nespustil.
 - Po restartu telefonu se naplánované úlohy zachovávají a při otevření aplikace se ověří jejich dostupnost.
 

@@ -124,6 +124,7 @@ final class SecurePreferences {
                 || key.startsWith("timetable_cache_")
                 || key.startsWith("timetable_attendance_")
                 || key.startsWith("notif_known_")
+                || "notif_news_widget".equals(key)
                 || "absence_prediction_subject_overrides".equals(key)
                 || "absence_prediction_selected_subject".equals(key);
     }
@@ -192,6 +193,7 @@ final class SecurePreferences {
                 || key.startsWith("timetable_attendance_")
                 || key.startsWith("absence_prediction_")
                 || key.startsWith("notif_known_")
+                || "notif_news_widget".equals(key)
                 || key.startsWith("notif_baseline_")
                 || key.startsWith("notif_last_");
     }

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Moje Známky</string>
+    <string name="widget_news_description">Poslední nové známky, změny v rozvrhu a zprávy</string>
 </resources>

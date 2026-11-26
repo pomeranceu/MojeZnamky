@@ -99,6 +99,10 @@ public class MainActivity extends AppCompatActivity {
     private static final String DARK_KEY = "dark_mode";
     private static final String SCALE_KEY = "ui_scale";
     private static final String RECEIVED_MESSAGES_CACHE_KEY = "received_messages_html_cache";
+    /** Kam má aplikace skočit po klepnutí na oznámení (NotificationJobService.KIND_*). */
+    static final String EXTRA_OPEN_TARGET = "cz.bakaprumery.app.OPEN_TARGET";
+    /** Datum yyyy-MM-dd změny v rozvrhu – rozvrh se otevře na jejím týdnu. */
+    static final String EXTRA_OPEN_DATE = "cz.bakaprumery.app.OPEN_DATE";
     private static final String TIMETABLE_CACHE_PREFIX = "timetable_cache_";
     private static final String KEY_ALIAS = "BakaPrumeryKey";
 
@@ -209,6 +213,9 @@ public class MainActivity extends AppCompatActivity {
     private WebView receivedMessagesWebView;
     private boolean receivedWebViewLoading = false;
     private boolean receivedWebViewAttempted = false;
+    // Tečka s počtem nepřečtených zpráv na ikoně „Zprávy“ v Menu (bez nepřečtených skrytá).
+    private TextView homeMessagesBadge;
+    private long unreadCheckedAt = 0L;
     private boolean receivedWebViewExtractionRunning = false;
     private int receivedWebViewExtractionAttempts = 0;
     private String receivedWebViewError;
@@ -387,6 +394,7 @@ public class MainActivity extends AppCompatActivity {
             if (state != null) {
                 restoreActivePage();
             }
+            openNotificationTarget(getIntent());
         }
 
         // Poznámky se zobrazí jen po skutečné aktualizaci nainstalované aplikace.
@@ -680,6 +688,7 @@ public class MainActivity extends AppCompatActivity {
                 this::showSettings
         };
 
+        homeMessagesBadge = null;
         for (int i = 0; i < icons.length; i += 2) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -696,7 +705,45 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
+        updateHomeMessagesBadge();
+        refreshUnreadMessages();
         resetMainScrollToTop(generation);
+    }
+
+    /** Počet nepřečtených zpráv (přijaté + nástěnka) v tečce ikony; při nule se tečka skryje. */
+    private void updateHomeMessagesBadge() {
+        if (homeMessagesBadge == null) return;
+        int unread = unreadKomensCount(receivedMessagesData) + unreadKomensCount(noticeboardMessagesData);
+        homeMessagesBadge.setText(unread > 99 ? "99+" : String.valueOf(unread));
+        homeMessagesBadge.setVisibility(unread > 0 ? View.VISIBLE : View.GONE);
+        homeMessagesBadge.setContentDescription(unread + " nepřečtených zpráv");
+    }
+
+    /** Na pozadí zjistí nepřečtené zprávy pro tečku v Menu, nejvýš jednou za minutu. */
+    private void refreshUnreadMessages() {
+        long now = System.currentTimeMillis();
+        if (refreshToken == null || refreshToken.isEmpty() || now - unreadCheckedAt < 60_000L) return;
+        unreadCheckedAt = now;
+        executor.execute(() -> {
+            try {
+                String access = obtainAccessToken();
+                JSONObject received = requestJson("POST",
+                        baseUrl() + "/api/3/komens/messages/received", access, "");
+                JSONObject board = requestJson("POST",
+                        baseUrl() + "/api/3/komens/messages/noticeboard", access, "");
+                runOnUiThread(() -> {
+                    // Stejné pravidlo jako openMessagesPage: prázdné API nepřepíše webovou historii.
+                    if (komensMessageCount(received) > 0) {
+                        receivedMessagesData = received;
+                        receivedMessagesFromWebHistory = false;
+                    }
+                    noticeboardMessagesData = board;
+                    updateHomeMessagesBadge();
+                });
+            } catch (Exception e) {
+                android.util.Log.w("Komens", "Počet nepřečtených zpráv se nepodařilo zjistit", e);
+            }
+        });
     }
 
     private void addHomeTile(
@@ -737,7 +784,29 @@ public class MainActivity extends AppCompatActivity {
                 outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(19));
             }
         });
-        tile.addView(icon, new LinearLayout.LayoutParams(dp(84), dp(84)));
+        android.widget.FrameLayout iconFrame = new android.widget.FrameLayout(this);
+        iconFrame.addView(icon, new android.widget.FrameLayout.LayoutParams(dp(84), dp(84)));
+        if (iconRes == R.drawable.ic_nav_messages) {
+            // Oranžová tečka na místě té, která byla dřív nakreslená v obrázku (střed ≈ 64 dp, 26 dp).
+            TextView badge = text("", 11, Color.WHITE, true);
+            badge.setGravity(Gravity.CENTER);
+            badge.setMinWidth(dp(22));
+            badge.setPadding(dp(5), 0, dp(5), 0);
+            badge.setIncludeFontPadding(false);
+            GradientDrawable dot = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{Color.rgb(250, 196, 92), Color.rgb(234, 150, 44)});
+            dot.setCornerRadius(dp(11));
+            badge.setBackground(dot);
+            badge.setElevation(dp(2));
+            badge.setVisibility(View.GONE);
+            android.widget.FrameLayout.LayoutParams badgeParams =
+                    new android.widget.FrameLayout.LayoutParams(-2, dp(22), Gravity.TOP | Gravity.START);
+            badgeParams.leftMargin = dp(53);
+            badgeParams.topMargin = dp(15);
+            iconFrame.addView(badge, badgeParams);
+            homeMessagesBadge = badge;
+        }
+        tile.addView(iconFrame, new LinearLayout.LayoutParams(dp(84), dp(84)));
 
         TextView title = text(label, 15, textColor, true);
         title.setGravity(Gravity.CENTER);
@@ -774,6 +843,79 @@ public class MainActivity extends AppCompatActivity {
         }
         if (mainTitle != null && onHome) {
             mainTitle.setText("Menu");
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (refreshToken != null && !refreshToken.isEmpty()) openNotificationTarget(intent);
+    }
+
+    /** Klepnutí na oznámení: známka → Nedávné známky, zpráva → Přijaté, nástěnka → Nástěnka. */
+    private void openNotificationTarget(Intent intent) {
+        if (intent == null) return;
+        String target = intent.getStringExtra(EXTRA_OPEN_TARGET);
+        if (target == null) return;
+        String openDate = intent.getStringExtra(EXTRA_OPEN_DATE);
+        // Jen jednou – po otočení displeje nebo návratu se nemá skákat znovu.
+        intent.removeExtra(EXTRA_OPEN_TARGET);
+        intent.removeExtra(EXTRA_OPEN_DATE);
+        Runnable open;
+        switch (target) {
+            case NotificationJobService.KIND_GRADE:
+                open = () -> {
+                    activePage = "grades";
+                    recentGradesMode = true;
+                    expandedSubject = null;
+                    setTimetableFullWidth(false);
+                    if (mainTitle != null) mainTitle.setText("Známky");
+                    showSubjects();
+                };
+                break;
+            case NotificationJobService.KIND_RECEIVED:
+                open = () -> { messagesTab = 0; openMessagesPage(); };
+                break;
+            case NotificationJobService.KIND_BOARD:
+                open = () -> { messagesTab = 1; openMessagesPage(); };
+                break;
+            case NotificationJobService.KIND_TIMETABLE:
+                open = () -> {
+                    selectTimetableWeekFor(openDate);
+                    timetableInitialPositionPending = true;
+                    loadTimetableSelection();
+                };
+                break;
+            default:
+                return;
+        }
+        // Stejně jako klepnutí na dlaždici v menu.
+        final long generation = ++navigationGeneration;
+        pendingScrollRestore = false;
+        pendingRestoreScrollY = 0;
+        stopTimetableClock();
+        open.run();
+        updateNavigationHeader();
+        resetMainScrollToTop(generation);
+    }
+
+    /** Tento / příští týden podle data, jinak konkrétní datum přes „Kalendář“. */
+    private void selectTimetableWeekFor(String dateIso) {
+        String today = currentTimetableDate();
+        if (dateIso == null || !dateIso.matches("\\d{4}-\\d{2}-\\d{2}")) dateIso = today;
+        java.time.LocalDate monday = java.time.LocalDate.parse(today)
+                .with(java.time.DayOfWeek.MONDAY);
+        java.time.LocalDate target = java.time.LocalDate.parse(dateIso);
+        if (target.isBefore(monday.plusDays(7))) {
+            timetableMode = "week";
+            timetableDate = today;
+        } else if (target.isBefore(monday.plusDays(14))) {
+            timetableMode = "next";
+            timetableDate = datePlusDays(today, 7);
+        } else {
+            timetableMode = "calendar";
+            timetableDate = dateIso;
         }
     }
 
@@ -1663,6 +1805,15 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadTimetableSelection() {
+        loadTimetableSelection(false);
+    }
+
+    /**
+     * @param silentRefresh true = automatická aktualizace na pozadí: nepřekresluje z cache
+     *                      a rozvrh překreslí jen tehdy, když server vrátil jiná data.
+     *                      Dřív se celý rozvrh každých 30 s 2–3× zbořil a postavil znovu.
+     */
+    private void loadTimetableSelection(boolean silentRefresh) {
         if (refreshToken == null || refreshToken.isEmpty()) {
             showLoginDialog(null);
             return;
@@ -1687,27 +1838,32 @@ public class MainActivity extends AppCompatActivity {
         // Obnovíme případnou uloženou docházku okamžitě a na pozadí vyžádáme aktuální.
         loadTimetableAttendanceOverlay(requestedMode, requestedDate);
 
-        stopTimetableClock();
-        timetableShowingPermanentFallback = false;
-        JSONObject[] cached = readTimetableCache(requestedMode, requestedDate);
-        boolean usingPermanentFallback = false;
-        if (cached == null && !"permanent".equals(requestedMode)) {
-            cached = readTimetableCache("permanent", "");
-            usingPermanentFallback = cached != null;
-        }
+        // Při tiché aktualizaci už je rozvrh na obrazovce – necháme ho být a jen se zeptáme serveru.
+        boolean keepCurrentView = silentRefresh
+                && timetableData != null && timetableSubjectsData != null;
+        if (!keepCurrentView) {
+            stopTimetableClock();
+            timetableShowingPermanentFallback = false;
+            JSONObject[] cached = readTimetableCache(requestedMode, requestedDate);
+            boolean usingPermanentFallback = false;
+            if (cached == null && !"permanent".equals(requestedMode)) {
+                cached = readTimetableCache("permanent", "");
+                usingPermanentFallback = cached != null;
+            }
 
-        if (cached != null) {
-            timetableData = cached[0];
-            timetableSubjectsData = cached[1];
-            timetableShowingPermanentFallback = usingPermanentFallback;
-            // Zobrazíme naposledy uložený rozvrh okamžitě, síťové načítání běží na pozadí.
-            renderTimetable(timetableData, timetableSubjectsData);
-        } else {
-            timetableData = null;
-            timetableSubjectsData = null;
-            subjectList.removeAllViews();
-            addTimetableModeSelector();
-            addSemesterMessage("Načítám rozvrh…");
+            if (cached != null) {
+                timetableData = cached[0];
+                timetableSubjectsData = cached[1];
+                timetableShowingPermanentFallback = usingPermanentFallback;
+                // Zobrazíme naposledy uložený rozvrh okamžitě, síťové načítání běží na pozadí.
+                renderTimetable(timetableData, timetableSubjectsData);
+            } else {
+                timetableData = null;
+                timetableSubjectsData = null;
+                subjectList.removeAllViews();
+                addTimetableModeSelector();
+                addSemesterMessage("Načítám rozvrh…");
+            }
         }
 
         executor.execute(() -> {
@@ -1741,12 +1897,19 @@ public class MainActivity extends AppCompatActivity {
                         return;
                     }
 
+                    markSuccessfulUpdate();
+                    boolean unchanged = timetableData != null && timetableSubjectsData != null
+                            && !timetableShowingPermanentFallback
+                            && loadedTimetable.toString().equals(timetableData.toString())
+                            && subjectsResult.toString().equals(timetableSubjectsData.toString());
+                    if (unchanged) return; // nic nového – nepřekreslovat, uživatel může dál posouvat
+
                     timetableData = loadedTimetable;
                     timetableSubjectsData = subjectsResult;
-                    markSuccessfulUpdate();
                     timetableShowingPermanentFallback = false;
-                    saveTimetableCache(requestedMode, requestedDate,
-                            loadedTimetable, subjectsResult);
+                    // Šifrování a zápis cache neblokují hlavní vlákno.
+                    executor.execute(() -> saveTimetableCache(requestedMode, requestedDate,
+                            loadedTimetable, subjectsResult));
                     setTimetableFullWidth(true);
                     if (mainTitle != null) mainTitle.setText("Rozvrh");
                     renderTimetable(timetableData, timetableSubjectsData);
@@ -1772,7 +1935,10 @@ public class MainActivity extends AppCompatActivity {
                         android.util.Log.w("TimetableCache",
                                 "Nový rozvrh se nepodařilo načíst; ponechávám zobrazenou uloženou verzi.", e);
                     }
-                    Toast.makeText(this, "Nový rozvrh se nepodařilo načíst; zobrazuji uloženou verzi.", Toast.LENGTH_SHORT).show();
+                    // Při automatické aktualizaci bez sítě by hláška vyskakovala každých 30 s.
+                    if (!silentRefresh) {
+                        Toast.makeText(this, "Nový rozvrh se nepodařilo načíst; zobrazuji uloženou verzi.", Toast.LENGTH_SHORT).show();
+                    }
                 });
             }
         });
@@ -1796,11 +1962,18 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        timetableAttendanceMode = mode == null ? "week" : mode;
-        timetableAttendanceDate = date == null ? "" : date;
+        String newMode = mode == null ? "week" : mode;
+        String newDate = date == null ? "" : date;
+        // Stejný týden s už načtenou docházkou: cache znovu nedešifrujeme (blokovalo hlavní vlákno).
+        boolean sameSelection = timetableAttendanceData != null
+                && newMode.equals(timetableAttendanceMode)
+                && newDate.equals(timetableAttendanceDate);
+        timetableAttendanceMode = newMode;
+        timetableAttendanceDate = newDate;
         String cacheKey = timetableAttendanceCacheKey(timetableAttendanceMode, timetableAttendanceDate);
-        String cached = prefs == null ? null : SecurePreferences.getString(this, prefs, cacheKey, null);
-        timetableAttendanceData = null;
+        String cached = (sameSelection || prefs == null)
+                ? null : SecurePreferences.getString(this, prefs, cacheKey, null);
+        if (!sameSelection) timetableAttendanceData = null;
         if (cached != null && !cached.isEmpty()) {
             try {
                 timetableAttendanceData = new JSONObject(cached);
@@ -2146,10 +2319,14 @@ public class MainActivity extends AppCompatActivity {
                 android.util.Log.i("TimetableAttendance",
                         "Webový rozvrh načten: " + attendanceRecords
                                 + " hodin, z toho " + absentRecords + " docházkových záznamů.");
+                timetableAttendanceWebViewLoading = false;
+                boolean unchanged = timetableAttendanceData != null
+                        && json.equals(timetableAttendanceData.toString());
+                if (unchanged) return; // docházka se nezměnila – rozvrh nepřekreslujeme
                 timetableAttendanceData = data;
                 String key = timetableAttendanceCacheKey(timetableAttendanceMode, timetableAttendanceDate);
-                SecurePreferences.putString(this, prefs, key, data.toString());
-                timetableAttendanceWebViewLoading = false;
+                final String serialized = data.toString();
+                executor.execute(() -> SecurePreferences.putString(this, prefs, key, serialized));
 
                 if ("timetable".equals(activePage)
                         && timetableData != null && timetableSubjectsData != null
@@ -4754,8 +4931,8 @@ public class MainActivity extends AppCompatActivity {
 
         switch (activePage) {
             case "timetable":
-                // loadTimetableSelection nejprve zobrazí cache a pak ji aktualizuje ze serveru.
-                loadTimetableSelection();
+                // Tichá aktualizace: překreslí rozvrh jen při skutečné změně dat.
+                loadTimetableSelection(true);
                 break;
             case "absence":
                 refreshAbsenceDataInBackground();
@@ -9637,6 +9814,39 @@ public class MainActivity extends AppCompatActivity {
                 new LinearLayout.LayoutParams(-1, -2);
         rowParams.bottomMargin = dp(9);
         container.addView(row, rowParams);
+
+        if (!enabled) return;
+        // Bez výjimky z optimalizace baterie Android kontroly málo otevírané aplikace
+        // odkládá i o půl dne (originální aplikace dostává push ze serveru Bakalářů).
+        boolean unrestricted = NotificationJobService.isIgnoringBatteryOptimizations(this);
+        settingRow(container, "Rychlejší oznámení",
+                unrestricted
+                        ? "Zapnuto · Android kontroly na pozadí neomezuje"
+                        : "Doporučeno · vypni optimalizaci baterie pro Moje Známky",
+                this::openBatteryOptimizationSettings);
+        settingRow(container, "Stav kontrol na pozadí",
+                "Kdy proběhla poslední kontrola a co ji zdržuje",
+                () -> {
+                    StyledDialog d = makeStyledDialog("Stav kontrol");
+                    d.body.addView(text(NotificationJobService.getDiagnostics(this),
+                            13, textColor, false));
+                    dialogAction(d, "Zavřít", false, d.dialog::dismiss);
+                    d.dialog.show();
+                });
+    }
+
+    /** Systémový seznam optimalizace baterie (nevyžaduje zvláštní oprávnění ani schválení Google Play). */
+    private void openBatteryOptimizationSettings() {
+        Toast.makeText(this,
+                "Najdi Moje Známky a nastav „Neoptimalizovat“ / „Bez omezení“.",
+                Toast.LENGTH_LONG).show();
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+        } catch (Exception e) {
+            // Některé úpravy Androidu tuto obrazovku nemají – otevřeme detail aplikace (Baterie).
+            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + getPackageName())));
+        }
     }
 
     private String notificationSettingsSummary(boolean enabled) {
@@ -10022,6 +10232,7 @@ public class MainActivity extends AppCompatActivity {
             deleteTokenKey();
             refreshToken = null;
             expandedSubject = null;
+            NewsWidget.updateAll(this); // novinky z widgetu zmizí spolu s daty účtu
 
             d.dialog.dismiss();
             buildScreen();
@@ -10263,21 +10474,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private static double gradeToNumber(String raw) {
-        String value = raw.trim()
-                .replace('−', '-')
-                .replace('–', '-');
-
-        if (value.matches("[1-4]-")) {
-            return Character.getNumericValue(value.charAt(0)) + 0.5;
-        }
-
-        if (value.matches("[1-5]")) {
-            return Double.parseDouble(value);
-        }
-
-        throw new IllegalArgumentException(
-                "Zadej známku 1–5, případně s mínusem."
-        );
+        return GradeAverage.gradeToNumber(raw);
     }
 
     private String formatDate(String value) {
