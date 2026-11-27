@@ -10,6 +10,14 @@ Play Console (26. 11. 2026, uloženo, neodesláno): URL zásad = https://moje-zn
 Přihlašovací údaje = „Demo mode - no login needed“ (jen pokyny k demo režimu, žádné jméno/heslo) –
 demonstrační školní účet už není potřeba. Zbývá: ≥ 11 testerů, odeslání ke kontrole, 14 dní testu.
 
+| **Podepsaný AAB 1.0.2 (vc24) – nová ikona aplikace (27. 11. 2026)** | |
+|---|---|
+| AAB | `releases/MojeZnamky-1.0.2-vc24-signed.aab` (3 600 222 B), SHA-256 `8ee44d27dbbd689637458a57bf5d368392e53b85d5240d39e75369db5c4e5b36`, jarsigner „jar verified.“, upload klíč `33:03:8A…DD:C7` |
+| APK (web) | `releases/MojeZnamky-1.0.2-vc24.apk` (3 224 581 B), SHA-256 `d34ad7a337781fe5450ff278f197edf68d0b2e9c504163315f690e4b5475f91e`, podpis v2+v3 → https://moje-znamky.cz/download/moje-znamky-1.0.2-24.apk |
+| Ikona | nová ikona od provozovatele: launcher (mipmapy, adaptivní, kulatá), `play/app-icon-512.png`, `play/feature-graphic-1024x500.png`, web (favicony, logo, og-image; obrázky `?v=3`) |
+| Play Console | záznam v obchodě (ikona + hlavní grafika) **uložen jako koncept**; Alpha: nové vydání „1.0.2 (24) – nová ikona“ (balíček 24) **uloženo jako koncept**; k odeslání ke kontrole čeká na souhlas provozovatele |
+| Podepisování Play | Play App Signing: klíč aplikace `7B:E4:ED…` ≠ upload klíč → APK z webu a verze z Google Play se navzájem neaktualizují (nutná odinstalace) |
+
 | **Nový podepsaný AAB 1.0.2 (vc23) – obsahuje úklid zdrojů** | |
 |---|---|
 | Soubor | `releases/MojeZnamky-1.0.2-vc23-signed.aab` (3 596 077 B), mapping `releases/…-vc23-mapping.txt` |
