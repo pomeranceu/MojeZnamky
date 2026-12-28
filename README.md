@@ -1,5 +1,7 @@
 # Moje Známky
 
+> **English:** Unofficial Android client for Bakaláři, a Czech school information system. It shows grades, weighted averages, timetables, absences and school messages, and notifies about changes. The app talks directly to the school server over HTTPS, with no intermediary server. Not affiliated with the authors of Bakaláři.
+
 Neoficiální Android klient pro školní systém **Bakaláři**. Přehledně ukazuje známky a průměry, rozvrh, absenci a školní zprávy a včas upozorní na novinky.
 
 Aplikace komunikuje přímo se serverem školy přes HTTPS. Nemá žádný vlastní server a studentská data nikam dál neposílá.
