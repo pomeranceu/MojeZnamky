@@ -95,3 +95,7 @@ app/src/main/java/cz/bakaprumery/app/
 ## Upozornění
 
 Moje Známky nejsou oficiální aplikací Bakalářů a nejsou s jejich autory nijak spojené. Používají veřejné API Bakaláři v3 školního serveru.
+
+## Autor a licence
+
+Autorem je [pomeranceu](https://github.com/pomeranceu). Kód je dostupný pod licencí [MIT](LICENSE).
